@@ -302,7 +302,8 @@ function zeigeKonto() {
   b.innerHTML = zurueck() + `<h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}</p><div class="reihe"><button type="button" class="zweit" id="k-ab">Abmelden</button></div>
     ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}"><span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
     <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${intern() ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Über die Adresse lässt sich auch eine vergessene PIN neu festlegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
-    <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form></section>
+    <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form>
+      <p class="klein" id="k-pinhilfe" style="margin-top:10px">Bisherige PIN vergessen? Abmelden und auf der Anmeldeseite „PIN vergessen?“ wählen, dafür muss oben eine E-Mail-Adresse gespeichert sein. ${admin ? 'Sonst kann ein anderer Administrator unter „Benutzer“ eine neue Start-PIN für Dich erzeugen.' : 'Sonst erzeugt ein Administrator eine neue Start-PIN für Dich.'}</p></section>
     ${VERSION ? `<section class="abschnitt"><h3 style="margin-bottom:6px">App</h3><p class="klein">Version ${esc(VERSION)}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
   if ($('#k-anzeige')) $('#k-anzeige').onclick = () => { if (hmAnzeige.anwenden().aktiv) lager.setze('ohneausgleich', true); else lager.weg('ohneausgleich'); hmAnzeige.anwenden(); zeigeKonto(); };
   if ($('#k-update')) $('#k-update').onclick = e => mitKnopf(e.target, () => pruefeUpdate('manuell'));
@@ -330,7 +331,7 @@ function nutzerListe() {
   l.onclick = e => { const id = e.target.dataset.nutzer; if (id) nutzerForm(stand.benutzer.find(n => n.id === id)); };
 }
 function nutzerForm(n) {
-  const w = $('#k-form');
+  const w = $('#k-form'), selbst = n?.id === stand.ich.id;
   w.innerHTML = `<form class="kasten" style="margin-bottom:14px"><h3>${n ? 'Benutzer ändern' : 'Neuer Benutzer'}</h3>
     <label>Name<input id="n-name" maxlength="80" required autocomplete="off" value="${esc(n?.name)}"></label>
     <label>Rolle<select id="n-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
@@ -338,8 +339,9 @@ function nutzerForm(n) {
     ${n ? `<label class="schalter"><input type="checkbox" id="n-aktiv" ${n.aktiv ? 'checked' : ''}>Darf sich anmelden</label>`
       : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab" style="background:var(--bg)">Abbrechen</button></div>
-    ${n ? `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen oder Zugang gesperrt? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab.</p>
-      <button type="button" class="zweit" id="n-zurueck" style="background:var(--bg)">Neue Start-PIN erzeugen</button></div>` : ''}</form>`;
+    ${!n ? '' : selbst ? '<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" id="n-selbst">Das bist Du selbst. Deine PIN änderst Du unter Deinem Namen bei „PIN ändern“. Ist sie vergessen, hilft „PIN vergessen?“ auf der Anmeldeseite oder ein anderer Administrator mit einer neuen Start-PIN für Dich.</p></div>'
+      : `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen oder Zugang gesperrt? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab. Bei der nächsten Anmeldung legt ${esc(n.name)} wieder eine eigene PIN fest.</p>
+      <button type="button" class="zweit" id="n-zurueck" style="background:var(--bg)">Neue Start-PIN erzeugen</button></div>`}</form>`;
   if (n) $('#n-rolle').value = n.rolle;
   $('#n-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
@@ -351,7 +353,7 @@ function nutzerForm(n) {
       melde('Benutzer gespeichert.');
     } catch (x) { f.textContent = x.message; k.disabled = false; }
   };
-  if (n) $('#n-zurueck').onclick = async e => {
+  if (n && !selbst) $('#n-zurueck').onclick = async e => {
     if (!await frage(`Neue Start-PIN für ${n.name} erzeugen? Die bisherige PIN gilt dann nicht mehr.`, 'Erzeugen', true)) return;
     mitKnopf(e.target, async () => {
       const r = await api('benutzerSpeichern', { benutzer: { id: n.id, name: n.name, rolle: n.rolle, email: n.email, aktiv: n.aktiv, pinZurueck: true } });

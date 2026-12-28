@@ -535,6 +535,9 @@ var AKTIONEN = {
     pruefe(name, 'Bitte einen Namen eingeben.');
     pruefe(ROLLEN.indexOf(e.rolle) >= 0, 'Unbekannte Rolle.');
     pruefe(!alle.some(function (x) { return x.id !== b.id && x.name.toLowerCase() === name.toLowerCase(); }), 'Diesen Namen gibt es schon.');
+    // Die eigene PIN nie auf diesem Weg ersetzen: Die Sitzung endet dabei, die neue Start-PIN käme nicht mehr an, und an einem
+    // entsperrten Gerät könnte sich sonst jemand ohne Kenntnis der PIN einen dauerhaften Zugang verschaffen.
+    pruefe(!(e.pinZurueck && b.id === ich.id), 'Die eigene PIN lässt sich hier nicht zurücksetzen. Ändere sie unter Deinem Namen bei „PIN ändern“. Ist sie vergessen, hilft „PIN vergessen?“ auf der Anmeldeseite oder ein anderer Administrator.');
     b.name = name; b.rolle = e.rolle; b.aktiv = e.aktiv !== false; b.email = mail_(e.email);
     pruefe((b.rolle === 'admin' && b.aktiv) || alle.some(function (x) { return x.id !== b.id && x.rolle === 'admin' && x.aktiv; }),
       'Mindestens ein aktiver Administrator muss bleiben.');
