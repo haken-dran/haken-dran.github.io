@@ -309,7 +309,7 @@ function zeigeKonto() {
   const b = $('#blatt'), ich = stand.ich, admin = ich.rolle === 'admin'; letztesBlatt = '';
   const faellig = stand.anlagen.filter(x => ['rot', 'gelb'].includes(ampel(x)[0])).length;
   const menue = [intern() && ['anlagen', 'Anlagen und Wartung', faellig ? (faellig === 1 ? '1 Wartung steht an' : faellig + ' Wartungen stehen an') : ''], admin && ['orte', 'Orte und QR-Codes', stand.orte.length ? (stand.orte.length === 1 ? '1 Ort' : stand.orte.length + ' Orte') : ''],
-    admin && ['benutzer', 'Benutzer', stand.benutzer.length + ' angelegt'],
+    admin && ['benutzer', 'Benutzer', (n => n.length ? `${stand.benutzer.filter(x => x.aktiv).length} aktiv, ${n.length} inaktiv` : stand.benutzer.filter(x => x.aktiv).length + ' angelegt')(stand.benutzer.filter(x => !x.aktiv && !x.geloescht))],
     admin && ['bericht', 'Auswertung', 'Monatsbericht'], admin && ['export', 'Export für Excel'], admin && ['einstellungen', 'Einstellungen'], admin && ['loeschen', 'Alte Daten löschen']].filter(Boolean);
   b.innerHTML = zurueck() + `<h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}</p><div class="reihe"><button type="button" class="zweit" id="k-ab">Abmelden</button></div>
     ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}"><span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
@@ -347,8 +347,9 @@ function zeigeBenutzer() {
 }
 function nutzerListe() {
   const l = $('#k-liste');
-  l.innerHTML = [...stand.benutzer].sort((a, b) => b.aktiv - a.aktiv || a.name.localeCompare(b.name, 'de')).map(n =>
-    `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.ausfuehrend && n.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}${n.aktiv ? '' : ', gesperrt'}${n.abwBis && n.abwBis >= heute() ? `, abwesend ${n.abwVon && n.abwVon > heute() ? 'ab ' + esc(n.abwVon.split('-').reverse().join('.')) + ' ' : ''}bis ${esc(n.abwBis.split('-').reverse().join('.'))}` : ''}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">Ändern</button></li>`).join('');
+  const liste = stand.benutzer.filter(n => !n.geloescht).sort((a, b) => b.aktiv - a.aktiv || a.name.localeCompare(b.name, 'de'));
+  l.innerHTML = liste.map((n, i) =>
+    (!n.aktiv && (!i || liste[i - 1].aktiv) ? `<li class="trenner"><h3>Inaktiv</h3></li>` : '') + `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.ausfuehrend && n.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}${n.aktiv ? '' : ', inaktiv'}${n.abwBis && n.abwBis >= heute() ? `, abwesend ${n.abwVon && n.abwVon > heute() ? 'ab ' + esc(n.abwVon.split('-').reverse().join('.')) + ' ' : ''}bis ${esc(n.abwBis.split('-').reverse().join('.'))}` : ''}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">Ändern</button></li>`).join('');
   l.onclick = e => { const id = e.target.dataset.nutzer; if (id) nutzerForm(stand.benutzer.find(n => n.id === id)); };
 }
 function nutzerForm(n) {
@@ -360,12 +361,14 @@ function nutzerForm(n) {
     <label class="schalter"><input type="checkbox" id="n-aus" ${n?.ausfuehrend ? 'checked' : ''}>Erledigt Aufgaben (Ausführende)</label>
     <p class="klein" id="n-aushinweis" style="margin-top:-8px"></p>
     ${n ? `<div id="n-abwfeld" style="display:grid;gap:14px">${abwFelder('n', n, n.id)}<p class="klein" style="margin-top:-8px">„bis“ leer lassen, wenn die Person da ist.</p></div>` : ''}
-    ${n ? `<label class="schalter"><input type="checkbox" id="n-aktiv" ${n.aktiv ? 'checked' : ''}>Darf sich anmelden</label>`
+    ${n ? (n.aktiv ? '' : '<p class="klein" id="n-inaktiv"><b>Zurzeit inaktiv.</b> Eine Anmeldung ist nicht möglich.</p>')
       : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab" style="background:var(--bg)">Abbrechen</button></div>
     ${!n ? '' : selbst ? '<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" id="n-selbst">Das bist Du selbst. Deine PIN änderst Du unter Deinem Namen bei „PIN ändern“. Ist sie vergessen, hilft „PIN vergessen?“ auf der Anmeldeseite oder ein anderer Administrator mit einer neuen Start-PIN für Dich.</p></div>'
-      : `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen oder Zugang gesperrt? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab. Bei der nächsten Anmeldung legt ${esc(n.name)} wieder eine eigene PIN fest.</p>
-      <button type="button" class="zweit" id="n-zurueck" style="background:var(--bg)">Neue Start-PIN erzeugen</button></div>`}</form>`;
+      : `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab. Bei der nächsten Anmeldung legt ${esc(n.name)} wieder eine eigene PIN fest.</p>
+      <button type="button" class="zweit" id="n-zurueck" style="background:var(--bg)">Neue Start-PIN erzeugen</button></div>
+      <div id="n-zugang" style="border-top:1px solid var(--linie);padding-top:12px"></div>`}</form>`;
+  if (n && !selbst) nutzerZugang(n);
   if (n) $('#n-rolle').value = n.rolle;
   // Der Hausmeister erledigt immer Aufgaben. Bei allen anderen entscheidet der Haken, ob man ihnen Aufgaben zuweisen kann.
   const ausAnsicht = () => {
@@ -380,7 +383,7 @@ function nutzerForm(n) {
   $('form', w).onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; k.disabled = true;
     try {
-      const r = await apiMitPin('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? $('#n-aktiv').checked : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked,
+      const r = await apiMitPin('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? n.aktiv : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked,
         ...(n ? { abwVon: $('#n-abwvon').value, abwBis: $('#n-abwbis').value, vertretung: $('#n-vertretung').value } : {}) } });
       if (r.pin) return zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Benutzer angelegt');
       if (sicht === 'benutzer') zeigeBenutzer();
@@ -395,6 +398,34 @@ function nutzerForm(n) {
     });
   };
   $('#n-name').focus();
+}
+/* Inaktiv setzen, wieder aktivieren, löschen. Offene Aufgaben übernimmt dabei jemand anderes. */
+function nutzerZugang(n) {
+  const w = $('#n-zugang');
+  w.innerHTML = `<p class="klein" style="margin-bottom:8px">${n.aktiv ? 'Vorübergehend nicht da, zum Beispiel für mehrere Monate? Dann auf inaktiv setzen. Für Urlaub oder Krankheit genügt die Abwesenheit.' : 'Wieder da? Nach dem Aktivieren gilt die bisherige PIN weiter.'} Scheidet jemand aus, den Benutzer löschen.</p>
+    <div class="reihe" style="margin:0"><button type="button" class="zweit" id="n-um" style="background:var(--bg)">${n.aktiv ? 'Auf inaktiv setzen' : 'Wieder aktivieren'}</button><button type="button" class="gefahr" id="n-weg">Benutzer löschen</button></div>`;
+  const fertig = text => { if (sicht === 'benutzer') zeigeBenutzer(); melde(text); };
+  const schritt = art => {
+    const weg = art === 'loeschen', offen = stand.aufgaben.filter(a => a.status === 'offen' && a.fuer === n.id).length, hm = stand.benutzer.some(b => b.aktiv && b.rolle === 'hausmeister' && b.id !== n.id);
+    const l = leute().filter(b => b.id !== n.id), letzter = n.aktiv && n.rolle === 'hausmeister' && !hm;
+    w.innerHTML = `<h3 style="margin-bottom:6px">${weg ? `${esc(n.name)} löschen?` : `${esc(n.name)} auf inaktiv setzen?`}</h3>
+      <p class="klein">${weg ? 'Zugang, PIN und E-Mail-Adresse werden gelöscht. In bisherigen Aufgaben bleibt der Name stehen, damit zu sehen ist, wer sie eingetragen oder erledigt hat. Das lässt sich nicht rückgängig machen.'
+        : 'Die Person wird überall abgemeldet, bekommt keine Nachrichten mehr und steht nicht mehr zur Auswahl. Das lässt sich jederzeit wieder ändern. Den Grund speichert die App nicht.'}</p>
+      ${letzter ? '<p class="klein" id="n-letzter" style="margin-top:8px"><b>Achtung:</b> Danach gibt es keinen aktiven Hausmeister. Aufgaben ohne eigene Zuweisung sind dann bei niemandem.</p>' : ''}
+      ${offen ? `<label style="margin-top:12px">${offen === 1 ? '1 offene Aufgabe' : offen + ' offene Aufgaben'} übernimmt<select id="n-an">${hm || !l.length ? '<option value="">Hausmeister</option>' : ''}${l.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>` : ''}
+      <p class="fehler" role="alert"></p><div class="reihe" style="margin:10px 0 0"><button type="button" class="${weg ? 'gefahr' : 'knopf'}" id="n-ja">${weg ? 'Endgültig löschen' : 'Auf inaktiv setzen'}</button><button type="button" class="zweit" id="n-nein" style="background:var(--bg)">Abbrechen</button></div>`;
+    $('#n-nein').onclick = () => nutzerZugang(n);
+    $('#n-ja').onclick = async e => {
+      const f = $('.fehler', w), k = e.target; f.textContent = ''; k.disabled = true;
+      try {
+        await apiMitPin('benutzerStatus', { id: n.id, art, an: $('#n-an')?.value || '' }, 120, weg ? `Zum Löschen von ${n.name} fragt die App zur Sicherheit noch einmal nach Deiner PIN.` : '');
+        fertig(weg ? `${n.name} ist gelöscht.` : `${n.name} ist jetzt inaktiv.`);
+      } catch (x) { f.textContent = x.message; k.disabled = false; }
+    };
+    w.scrollIntoView({ block: 'nearest' });
+  };
+  $('#n-weg').onclick = () => schritt('loeschen');
+  $('#n-um').onclick = n.aktiv ? () => schritt('inaktiv') : e => mitKnopf(e.target, async () => { await apiMitPin('benutzerStatus', { id: n.id, art: 'aktiv' }); fertig(`${n.name} ist wieder aktiv.`); });
 }
 /* Viele Benutzer in einem Schwung: Namensliste einfügen, danach einmalig die Zettel mit den Start-PINs */
 function nutzerVieleForm() {

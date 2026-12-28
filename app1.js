@@ -273,26 +273,27 @@ $('#frage').addEventListener('click', e => { if (e.target.value) $('#frage').clo
 $('#grossbild button').onclick = () => $('#grossbild').close();
 $('#info button').onclick = () => $('#info').close();
 /* Fragt die eigene PIN in einem Fenster ab. Ergebnis: die PIN oder null bei Abbruch. */
-function fragePin(hinweis) {
+const PIN_ADMIN = 'Diese Änderung betrifft einen Administrator-Zugang. Zur Sicherheit fragt die App dafür noch einmal nach Deiner PIN.';
+function fragePin(hinweis, wozu) {
   let d = $('#pinfrage');
   if (!d) {
     d = document.createElement('dialog'); d.id = 'pinfrage';
-    d.innerHTML = '<form method="dialog" style="gap:12px"><h3>Bitte Deine PIN eingeben</h3><p class="klein">Diese Änderung schafft oder ändert einen Administrator-Zugang. Zur Sicherheit fragt die App dafür noch einmal nach Deiner PIN.</p>' +
+    d.innerHTML = '<form method="dialog" style="gap:12px"><h3>Bitte Deine PIN eingeben</h3><p class="klein" id="pin-wozu"></p>' +
       '<p class="fehler" role="alert"></p><input type="password" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Deine PIN" required>' +
       '<div class="reihe" style="justify-content:flex-end;margin:0"><button type="button" class="zweit" value="nein">Abbrechen</button><button class="knopf" value="ja">Bestätigen</button></div></form>';
     document.body.append(d);
     $('[value=nein]', d).onclick = () => d.close('nein');
   }
-  const feld = $('input', d); feld.value = ''; $('.fehler', d).textContent = hinweis || ''; d.returnValue = 'nein'; d.showModal(); feld.focus();
+  const feld = $('input', d); feld.value = ''; $('#pin-wozu', d).textContent = wozu || PIN_ADMIN; $('.fehler', d).textContent = hinweis || ''; d.returnValue = 'nein'; d.showModal(); feld.focus();
   return new Promise(f => d.addEventListener('close', () => f(d.returnValue === 'ja' && feld.value ? feld.value : null), { once: true }));
 }
 /* Aufruf, für den der Server die eigene PIN verlangen kann: Dann fragt die App nach und wiederholt ihn. */
-async function apiMitPin(aktion, daten, sekunden) {
+async function apiMitPin(aktion, daten, sekunden, wozu) {
   let eigenePin, hinweis = '';
   for (;;) {
     try { return await api(aktion, { ...daten, eigenePin }, sekunden); }
     catch (e) { if (e.code !== 'PIN') throw e; hinweis = eigenePin === undefined ? '' : e.message; }
-    eigenePin = await fragePin(hinweis);
+    eigenePin = await fragePin(hinweis, wozu);
     if (eigenePin === null) throw new Error('Abgebrochen. Es wurde nichts geändert.');
   }
 }
@@ -735,7 +736,7 @@ function zeigeAufgabe(a, neu) {
     <dt>Termin</dt><dd>${esc(zu && a.faellig ? tag(a.faellig) + (a.uhrzeit ? ', ' + a.uhrzeit + ' Uhr' : '') : termin(a))}${!zu && a.uhrzeit ? ' <button type="button" class="linkknopf" data-tun="kalender" style="min-height:0;margin-left:6px">In den Kalender eintragen</button>' : ''}</dd>${a.wiederholung ? `<dt>Wiederholung</dt><dd>${esc(rhythmus(a.wiederholung))}</dd>` : ''}
     ${anlage ? `<dt>Anlage</dt><dd>${intern() ? `<a href="#anlage-${esc(anlage.id)}">${esc(anlage.name)}</a>` : esc(anlage.name)}</dd>` : ''}
     <dt>Zuständig</dt><dd><span id="a-fuer">${esc(fuerName(a))}</span>${weiter && !merk['wg-' + id] ? ' <button type="button" class="linkknopf" data-tun="weiter" style="min-height:0;margin-left:6px">Weitergeben</button>' : ''}${gesehen}${!zu && abwHinweis(a.fuer || '', a.faellig) ? `<span class="klein" id="a-abw" style="display:block">${esc(abwHinweis(a.fuer || '', a.faellig))}</span>` : ''}</dd>
-    <dt>Erstellt von</dt><dd>${esc(wer(a.erstelltVon))}, ${esc(stempel(a.erstelltAm))}</dd></dl>
+    <dt>Erstellt von</dt><dd>${esc(wer(a.erstelltVon))}, ${esc(stempel(a.erstelltAm))}${!zu && stand.benutzer.some(x => x.id === a.erstelltVon && !x.aktiv) ? '<span class="klein" id="a-fehlt" style="display:block">Nicht mehr aktiv. Rückfragen gehen an die Administratoren.</span>' : ''}</dd></dl>
     ${weiter && merk['wg-' + id] ? `<form id="weiterform" class="reihe" style="margin-top:10px"><select id="wg-wahl" aria-label="Weitergeben an" style="flex:1 1 180px;width:auto">${fuerWahl(a.fuer || '')}</select><button class="knopf">Übergeben</button><button type="button" class="zweit" data-tun="weiterab">Abbrechen</button><p class="klein" id="wg-hinweis" style="flex:1 1 100%"></p></form>` : ''}
     ${tun}
     <div class="reihe nichtdrucken">${zu && !a.vorgemerkt && (ich.rolle === 'admin' || a.erledigtVon === ich.id) ? '<button type="button" class="zweit" data-tun="oeffnen">Wieder öffnen</button>' : ''}

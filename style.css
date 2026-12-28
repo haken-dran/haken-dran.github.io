@@ -58,7 +58,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:20p
 .zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px}
 .schalter{display:flex;align-items:center;gap:10px;min-height:44px}.schalter input{width:22px;height:22px;accent-color:var(--blau)}
 .serie{display:grid;grid-template-columns:auto 84px minmax(0,1fr);gap:10px;align-items:center}
-.nutzer li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--linie);padding:8px 0}.aus{opacity:.6}
+.nutzer li{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--linie);padding:8px 0}.aus{opacity:.6}.nutzer .trenner{border:0;padding:20px 0 0}
 #nurhandy{display:none}@media(pointer:coarse){#nurhandy{display:inline-flex}}
 
 #meldung{position:fixed;z-index:9;left:50%;translate:-50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--toast);color:var(--toasttext);border-radius:8px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 32px);min-height:52px}

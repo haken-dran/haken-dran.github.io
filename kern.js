@@ -150,7 +150,7 @@ function stand_(db, ich) {
     rev: rev,
     ich: { id: ich.id, name: ich.name, rolle: ich.rolle, email: ich.email || '', ausfuehrend: fuehrtAus_(ich) },
     benutzer: db.alle('Benutzer').map(function (b) {
-      var o = { id: b.id, name: b.name, rolle: b.rolle, aktiv: b.aktiv, ausfuehrend: fuehrtAus_(b), abwVon: b.abwVon || '', abwBis: b.abwBis || '', vertretung: b.vertretung || '' };
+      var o = { id: b.id, name: b.name, rolle: b.rolle, aktiv: b.aktiv, geloescht: !!b.geloescht, ausfuehrend: fuehrtAus_(b), abwVon: b.abwVon || '', abwBis: b.abwBis || '', vertretung: b.vertretung || '' };
       if (ich.rolle === 'admin') o.email = b.email || ''; // Adressen sieht nur der Administrator
       return o;
     }),
@@ -498,6 +498,7 @@ var AKTIONEN = {
       else a.wiederholung = null; // Die Serie läuft im Folgetermin weiter bzw. wurde beendet
     }
     var weg = a.erledigtFotos || [];
+    if (a.fuer && !db.alle('Benutzer').some(function (b) { return b.id === a.fuer && b.aktiv; })) a.fuer = ''; // nicht mehr da: an den Hausmeister
     a.erledigtFotos = []; a.erledigtNotiz = ''; a.ergebnis = [];
     a.status = 'offen'; a.erledigtVon = a.erledigtAm = a.folge = ''; a.geaendertAm = db.jetzt();
     db.setze('Aufgaben', a);
@@ -529,10 +530,12 @@ var AKTIONEN = {
     pruefe(sieht_(a, ich) && (darf_(a, ich) || (a.erstelltVon === ich.id && verlauf.length)), 'Rückfragen stellt, wer für die Aufgabe zuständig ist. Antworten kann, wer sie eingetragen hat.');
     db.setze('Rueckfragen', { id: id, aufgabe: a.id, von: ich.id, am: db.jetzt(), text: t });
     // Die Frage geht an den Ersteller, dessen Antwort an alle, die gefragt haben
-    var antwort = ich.id === a.erstelltVon;
-    benachrichtige_(db, antwort ? verlauf.map(function (n) { return n.von; }) : [a.erstelltVon],
+    // Ist der Ersteller nicht mehr aktiv, springen die Administratoren ein
+    var ersteller = db.alle('Benutzer').filter(function (b) { return b.id === a.erstelltVon; })[0], fehlt = !ersteller || !ersteller.aktiv;
+    var antwort = ich.id === a.erstelltVon || (fehlt && ich.rolle === 'admin' && verlauf.some(function (n) { return n.von !== ich.id; }));
+    benachrichtige_(db, antwort ? verlauf.map(function (n) { return n.von; }) : fehlt ? rolle_(db, ['admin']) : [a.erstelltVon],
       (antwort ? 'Antwort' : 'Rückfrage') + ' zu: ' + kurz_(a),
-      ich.name + (antwort ? ' hat auf Deine Rückfrage geantwortet' : ' hat eine Rückfrage zu Deiner Aufgabe') +
+      ich.name + (antwort ? ' hat auf Deine Rückfrage geantwortet' : fehlt ? ' hat eine Rückfrage zu einer Aufgabe von ' + (ersteller ? ersteller.name : 'jemandem') + '. Der Zugang ist nicht mehr aktiv, deshalb bekommst Du sie' : ' hat eine Rückfrage zu Deiner Aufgabe') +
         (a.art === 'fahrt' ? '. Der Text steht in der App.\n\nAufgabe: ' + kurz_(a) : ':\n\n' + t + '\n\nAufgabe: ' + a.titel + (a.ort ? '\nOrt: ' + a.ort : '')), a.id, ich.id);
   },
 
@@ -655,6 +658,7 @@ var AKTIONEN = {
     db.alle('Rueckfragen').forEach(function (n) { if (ids[n.aufgabe]) fragen[n.id] = 1; });
     db.alle('Links').forEach(function (l) { if (ids[l.aufgabe]) links[l.id] = 1; });
     db.loescheViele('Aufgaben', ids); db.loescheViele('Rueckfragen', fragen); db.loescheViele('Links', links);
+    if (teil.length === weg.length) namenAufraeumen_(db);
     return { geloescht: teil.length, rest: weg.length - teil.length };
   },
 
@@ -669,13 +673,14 @@ var AKTIONEN = {
     pruefe(ich.rolle === 'admin', 'Das darf nur ein Administrator.');
     var e = req.benutzer || {}, alle = db.alle('Benutzer'), name = text_(e.name, 80);
     var b = e.id ? finde_(db, 'Benutzer', e.id, 'Diesen Benutzer gibt es nicht.') : { id: db.zufall(), fehlversuche: 0, gesperrtBis: '' };
+    pruefe(!b.geloescht, 'Diesen Benutzer gibt es nicht mehr.');
     pruefe(name, 'Bitte einen Namen eingeben.');
     pruefe(ROLLEN.indexOf(e.rolle) >= 0, 'Unbekannte Rolle.');
-    pruefe(!alle.some(function (x) { return x.id !== b.id && x.name.toLowerCase() === name.toLowerCase(); }), 'Diesen Namen gibt es schon.');
+    pruefe(!alle.some(function (x) { return x.id !== b.id && !x.geloescht && x.name.toLowerCase() === name.toLowerCase(); }), 'Diesen Namen gibt es schon.');
     // Die eigene PIN nie auf diesem Weg ersetzen: Die Sitzung endet dabei, die neue Start-PIN käme nicht mehr an, und an einem
     // entsperrten Gerät könnte sich sonst jemand ohne Kenntnis der PIN einen dauerhaften Zugang verschaffen.
     pruefe(!(e.pinZurueck && b.id === ich.id), 'Die eigene PIN lässt sich hier nicht zurücksetzen. Ändere sie unter Deinem Namen bei „PIN ändern“. Ist sie vergessen, hilft „PIN vergessen?“ auf der Anmeldeseite oder ein anderer Administrator.');
-    var vorRolle = b.rolle, vorMail = b.email || '';
+    var vorRolle = b.rolle, vorMail = b.email || '', vorAktiv = b.aktiv;
     b.name = name; b.rolle = e.rolle; b.aktiv = e.aktiv !== false; b.email = mail_(e.email);
     if (e.ausfuehrend !== undefined) b.ausfuehrend = !!e.ausfuehrend; // ältere Fassungen der App schicken das Feld nicht
     if (e.abwBis !== undefined) setzeAbwesenheit_(db, b, e.abwVon, fuehrtAus_(b) ? e.abwBis : '', e.vertretung);
@@ -684,7 +689,7 @@ var AKTIONEN = {
     // Neue Benutzer und zurückgesetzte Zugänge bekommen eine zufällige Start-PIN. Sie steht nur in dieser einen Antwort.
     var pin = e.pin ? pinOk_(e.pin) : !e.id || e.pinZurueck ? startPin_(db) : '';
     // Neuer Administrator, Aufstieg zum Administrator, neue Start-PIN oder andere E-Mail-Adresse für einen Administrator: nur mit der eigenen PIN
-    if (b.rolle === 'admin' && (vorRolle !== 'admin' || pin || b.email !== vorMail)) {
+    if (b.rolle === 'admin' && (vorRolle !== 'admin' || pin || b.email !== vorMail || (b.aktiv && !vorAktiv))) {
       pinNoetig_(db, ich, req.eigenePin);
       if (b.id === ich.id) { b.fehlversuche = 0; b.gesperrtBis = ''; }
     }
@@ -692,6 +697,40 @@ var AKTIONEN = {
     db.setze('Benutzer', b);
     if (pin || !b.aktiv) sitzungenLoeschen_(db, b.id);
     if (pin && !e.pin) return { pin: pin, name: b.name };
+  },
+
+  /* Benutzer vorübergehend auf inaktiv setzen, wieder aktivieren oder löschen. Der Grund wird bewusst nicht erfasst.
+     Offene Aufgaben gehen dabei an req.an, leer bedeutet an den Hausmeister. Beim Löschen bleibt nur der Name stehen,
+     solange er in Aufgaben vorkommt: So ist weiter zu sehen, wer etwas eingetragen oder erledigt hat. */
+  benutzerStatus: function (req, db, ich) {
+    pruefe(ich.rolle === 'admin', 'Das darf nur ein Administrator.');
+    pruefe(['aktiv', 'inaktiv', 'loeschen'].indexOf(req.art) >= 0, 'Unbekannte Änderung.');
+    var b = finde_(db, 'Benutzer', req.id, 'Diesen Benutzer gibt es nicht.'), an = text_(req.an, 64);
+    pruefe(!b.geloescht, 'Diesen Benutzer gibt es nicht mehr.');
+    pruefe(b.id !== ich.id, 'Den eigenen Zugang kann nur ein anderer Administrator ändern.');
+    pruefe(!an || (an !== b.id && db.alle('Benutzer').some(function (x) { return x.id === an && x.aktiv && fuehrtAus_(x); })), 'Diese Person kann keine Aufgaben übernehmen. Bitte jemand anderen wählen.');
+    if (req.art === 'loeschen' || b.rolle === 'admin') pinNoetig_(db, ich, req.eigenePin);
+    if (req.art === 'aktiv') { b.aktiv = true; b.fehlversuche = 0; b.gesperrtBis = ''; db.setze('Benutzer', b); return; }
+    var offen = db.alle('Aufgaben').filter(function (a) { return a.status === 'offen' && a.fuer === b.id; });
+    offen.forEach(function (a) {
+      a.fuer = an; a.zustand = ''; a.zustandText = ''; a.geaendertAm = db.jetzt(); a.gesehenAm = ''; a.gesehenVon = '';
+      if (a.art === 'fahrt') linkWeg_(db, a);
+      db.setze('Aufgaben', a);
+    });
+    sitzungenLoeschen_(db, b.id);
+    db.alle('Abos').forEach(function (x) { if (x.benutzer === b.id) db.loesche('Abos', x.id); });
+    db.alle('Benutzer').forEach(function (x) { if (x.vertretung === b.id && x.id !== b.id) { x.vertretung = ''; db.setze('Benutzer', x); } });
+    if (req.art === 'inaktiv') { b.aktiv = false; b.resetHash = ''; b.resetBis = ''; db.setze('Benutzer', b); }
+    else {
+      db.setze('Benutzer', { id: b.id, name: b.name, rolle: 'mitarbeiter', aktiv: false, geloescht: true });
+      namenAufraeumen_(db);
+    }
+    if (offen.length) {
+      benachrichtige_(db, an ? [an] : rolle_(db, ['hausmeister']), offen.length === 1 ? 'Aufgabe übernommen: ' + kurz_(offen[0]) : offen.length + ' Aufgaben übernommen',
+        ich.name + ' hat Dir ' + (offen.length === 1 ? 'eine Aufgabe' : offen.length + ' Aufgaben') + ' von ' + b.name + ' übertragen:\n\n' +
+          offen.slice(0, 40).map(function (a) { return '- ' + kurz_(a); }).join('\n') + (offen.length > 40 ? '\n- und weitere' : ''), offen.length === 1 ? offen[0].id : '', ich.id);
+    }
+    return { uebertragen: offen.length };
   },
 
   /* Viele Benutzer auf einmal: je Name eine zufällige Start-PIN, die nur in dieser Antwort steht */
@@ -702,7 +741,7 @@ var AKTIONEN = {
     if (req.rolle === 'admin') pinNoetig_(db, ich, req.eigenePin);
     var namen = ohneDoppelte_(liste_(req.namen, 100, 80)), da = {}, neu = [], gab = [];
     pruefe(namen.length, 'Bitte mindestens einen Namen eingeben.');
-    db.alle('Benutzer').forEach(function (b) { da[b.name.toLowerCase()] = 1; });
+    db.alle('Benutzer').forEach(function (b) { if (!b.geloescht) da[b.name.toLowerCase()] = 1; });
     namen.forEach(function (name) {
       if (da[name.toLowerCase()]) { gab.push(name); return; }
       var pin = startPin_(db), b = { id: db.zufall(), name: name, rolle: req.rolle, aktiv: true, ausfuehrend: !!req.ausfuehrend, email: '', pinNeu: true, fehlversuche: 0, gesperrtBis: '' };
@@ -713,6 +752,17 @@ var AKTIONEN = {
     return { neu: neu, gab: gab };
   }
 };
+
+/* Namen gelöschter Benutzer bleiben nur, solange sie in einer Aufgabe oder Rückfrage vorkommen */
+function namenAufraeumen_(db) {
+  var weg = db.alle('Benutzer').filter(function (b) { return b.geloescht; }), da = {};
+  if (!weg.length) return;
+  db.alle('Aufgaben').forEach(function (a) {
+    [a.fuer, a.erstelltVon, a.erledigtVon, a.gesehenVon].concat((a.teile || []).map(function (t) { return t.von; })).forEach(function (id) { if (id) da[id] = 1; });
+  });
+  db.alle('Rueckfragen').forEach(function (n) { da[n.von] = 1; });
+  weg.forEach(function (b) { if (!da[b.id]) db.loesche('Benutzer', b.id); });
+}
 
 function bericht_(db, monat) {
   pruefe(/^\d{4}-(0[1-9]|1[0-2])$/.test(monat), 'Bitte einen Monat wählen, zum Beispiel 2026-12.');
