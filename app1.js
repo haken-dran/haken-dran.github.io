@@ -723,8 +723,8 @@ function zeigeAufgabe(a, neu) {
       tun = `<section class="block kasten"><div class="reihe" style="margin:0"><button type="button" class="knopf" data-tun="erledigen">Als erledigt melden</button>
         <button type="button" class="zweit" data-tun="mehr" aria-expanded="${ab.auf}" style="background:var(--bg)">${ab.auf ? 'Ohne Notiz und Foto' : 'Mit Notiz oder Foto'}</button></div>
         ${ab.auf ? `<textarea id="e-notiz" data-m="notiz-${esc(id)}" maxlength="1000" placeholder="Was wurde gemacht?" aria-label="Notiz zur Erledigung" style="margin-top:12px">${esc(merk['notiz-' + id])}</textarea>
-          <div class="fotos" id="e-fotos" style="margin-top:10px"></div><div class="reihe" style="margin-top:8px"><button type="button" class="zweit" data-tun="efoto" style="background:var(--bg)">Foto hinzufügen</button></div>
-          <input type="file" id="e-datei" accept="image/*" hidden>` : ''}</section>
+          <div class="fotos" id="e-fotos" style="margin-top:10px"></div><div class="reihe" style="margin-top:8px"><button type="button" class="zweit nurhandy" data-tun="ekamera" style="background:var(--bg)">Foto aufnehmen</button><button type="button" class="zweit" data-tun="efoto" style="background:var(--bg)">Bild auswählen</button></div>
+          <input type="file" id="e-kamera" accept="image/*" capture="environment" hidden><input type="file" id="e-datei" accept="image/*" hidden>` : ''}</section>
         <div class="reihe"><button type="button" class="zweit" data-zustand="arbeit" aria-pressed="${a.zustand === 'arbeit'}">In Arbeit</button>
         <button type="button" class="zweit" data-tun="wartet" aria-pressed="${a.zustand === 'wartet'}">Wartet auf …</button>
         ${a.zustand === 'arbeit' || a.zustand === 'wartet' ? '<button type="button" class="zweit" data-zustand="">Status zurücksetzen</button>' : ''}</div>
@@ -797,7 +797,7 @@ function zeigeAufgabe(a, neu) {
   if ($('#x-link')) $('#x-link').onfocus = e => e.target.select();
   if ($('#e-datei')) {
     zeigeMini($('#e-fotos'), abschluss[id].fotos);
-    $('#e-datei').onchange = async e => { await nimmFotos(e.target, abschluss[id].fotos, 2); malen(); };
+    $('#e-kamera').onchange = $('#e-datei').onchange = async e => { await nimmFotos(e.target, abschluss[id].fotos, 2); malen(); };
   }
   if ($('#wg-wahl')) { const h = () => $('#wg-hinweis').textContent = abwHinweis($('#wg-wahl').value, a.faellig); $('#wg-wahl').onchange = h; h(); }
   b.querySelectorAll('[data-teil]').forEach(k => k.onchange = async () => {
@@ -824,6 +824,7 @@ function zeigeAufgabe(a, neu) {
     const was = k.dataset.tun;
     if (was === 'erledigen') return erledige(id, k);
     if (was === 'mehr') { abschluss[id].auf = !abschluss[id].auf; malen(); $('#e-notiz')?.focus(); return; }
+    if (was === 'ekamera') return $('#e-kamera').click();
     if (was === 'efoto') return $('#e-datei').click();
     if (was === 'wartet') { merk['wz-' + id] = merk['wz-' + id] ? '' : '1'; malen(); $('#w-text')?.focus(); return; }
     if (was === 'weiter' || was === 'weiterab') { merk['wg-' + id] = was === 'weiter' ? '1' : ''; malen(); $('#wg-wahl')?.focus(); return; }

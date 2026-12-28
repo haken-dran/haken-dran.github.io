@@ -349,12 +349,13 @@ async function zeigeExtern() {
     <form id="externform" class="abschnitt"><h3>Arbeit als fertig melden</h3>
     <label>Firma und Name<input id="x-name" maxlength="80" required autocomplete="organization"></label>
     <label>Was wurde gemacht?<textarea id="x-notiz" maxlength="1000"></textarea></label>
-    <div class="feld"><span>Fotos (höchstens 2)</span><div class="fotos" id="x-fotos" hidden></div><div class="reihe" style="margin-top:4px"><button type="button" class="zweit" id="x-waehlen">Foto hinzufügen</button></div><input type="file" id="x-datei" accept="image/*" hidden></div>
+    <div class="feld"><span>Fotos (höchstens 2)</span><div class="fotos" id="x-fotos" hidden></div><div class="reihe" style="margin-top:4px"><button type="button" class="zweit nurhandy" id="x-aufnehmen">Foto aufnehmen</button><button type="button" class="zweit" id="x-waehlen">Bild auswählen</button></div><input type="file" id="x-kamera" accept="image/*" capture="environment" hidden><input type="file" id="x-datei" accept="image/*" hidden></div>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Als fertig melden</button></form>`}`;
   fuelleBilder(w, link);
   if (!a.offen) return;
+  $('#x-aufnehmen').onclick = () => $('#x-kamera').click();
   $('#x-waehlen').onclick = () => $('#x-datei').click();
-  $('#x-datei').onchange = async e => { await nimmFotos(e.target, fotos, 2); zeigeMini($('#x-fotos'), fotos); };
+  $('#x-kamera').onchange = $('#x-datei').onchange = async e => { await nimmFotos(e.target, fotos, 2); zeigeMini($('#x-fotos'), fotos); };
   $('#externform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#externform .fehler'); f.textContent = ''; k.disabled = true;
     try {
