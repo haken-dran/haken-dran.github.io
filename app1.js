@@ -271,6 +271,20 @@ function frage(text, ja, harmlos) {
 }
 $('#frage').addEventListener('click', e => { if (e.target.value) $('#frage').close(e.target.value); });
 $('#grossbild button').onclick = () => $('#grossbild').close();
+/* Handbuch: öffnet sich über der App, damit nichts Angefangenes verloren geht, und gleich an der passenden Stelle */
+function hilfeStelle() {
+  if (!stand) return $('#vergessenform') ? 'pin' : 'anmelden';
+  const s = sicht.split('-')[0], a = s === 'aufgabe' && stand.aufgaben.find(x => 'aufgabe-' + x.id === sicht);
+  if (a) return a.fahrt ? 'fahrdienst' : (a.punkte || []).length ? 'rundgang' : zustaendig(a) ? 'erledigen' : 'rueckfragen';
+  return { neu: 'eintragen', bearbeiten: 'eintragen', fahrt: 'fahrdienst', melden: 'qr', stoerung: 'qr', anlagen: 'anlagen', anlage: 'anlagen', benutzer: 'benutzer', orte: 'orte', qr: 'orte', bericht: 'auswertung', export: 'auswertung',
+    einstellungen: 'einstellungen', loeschen: 'einstellungen', konto: 'nachrichten' }[s] || (filter === 'tag' || filter === 'meine' ? 'heute' : 'liste');
+}
+$('#hilfeknopf').onclick = () => {
+  if (!ALS_APP) { open('https://haken-dran.github.io/handbuch.html#' + hilfeStelle(), '_blank', 'noopener'); return; }
+  const f = $('#hilfe iframe'), n = document.createElement('iframe'); n.title = 'Handbuch'; n.src = 'handbuch.html#' + hilfeStelle(); f.replaceWith(n); // neu anlegen, damit die Stelle sicher angesprungen wird und kein Eintrag im Verlauf entsteht
+  $('#hilfe').showModal();
+};
+$('.hilfekopf button').onclick = () => $('#hilfe').close();
 $('#info button').onclick = () => $('#info').close();
 /* Fragt die eigene PIN in einem Fenster ab. Ergebnis: die PIN oder null bei Abbruch. */
 const PIN_ADMIN = 'Diese Änderung betrifft einen Administrator-Zugang. Zur Sicherheit fragt die App dafür noch einmal nach Deiner PIN.';

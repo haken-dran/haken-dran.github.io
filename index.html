@@ -19,7 +19,7 @@
 <header id="kopf">
   <div class="innen">
     <div><div class="titel"><h1>Haken dran</h1></div><p id="lage" aria-live="polite">Wird geladen</p></div>
-    <div class="rand"><a href="#konto" id="kontoknopf" class="leise" hidden></a><span id="fassung"></span></div>
+    <div class="rand"><a href="#konto" id="kontoknopf" class="leise" hidden></a><div class="unten"><span id="fassung"></span><button type="button" id="hilfeknopf" aria-label="Hilfe: Handbuch öffnen" title="Handbuch öffnen">?</button></div></div>
   </div>
 </header>
 <p id="hinweis" role="status" hidden></p>
@@ -45,6 +45,7 @@
 <div id="meldung" role="status" aria-live="polite" hidden></div>
 <dialog id="frage"><p></p><div class="reihe"><button type="button" class="zweit" value="nein">Abbrechen</button><button type="button" class="gefahr" value="ja"></button></div></dialog>
 <dialog id="info"><div></div><div class="reihe"><button type="button" class="knopf">Schließen</button></div></dialog>
+<dialog id="hilfe" aria-label="Handbuch"><div class="hilfekopf"><strong>Handbuch</strong><button type="button" class="knopf">Schließen</button></div><iframe title="Handbuch"></iframe></dialog>
 <dialog id="grossbild"><img alt="Foto zur Aufgabe"><button type="button" class="knopf">Schließen</button></dialog>
 <script src="version.js"></script>
 <script src="config.js"></script>
