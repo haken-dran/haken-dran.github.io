@@ -305,7 +305,7 @@ function zeigeLoeschen() {
     } catch (x) { if ($('#loeschform')) { f.textContent = x.message; k.disabled = false; $('#l-pin').value = ''; } }
   };
 }
-const SEITEN = { konto: zeigeKonto, anlagen: zeigeAnlagen, anlage: zeigeAnlage, orte: zeigeOrte, qr: zeigeQr, bericht: zeigeBericht, export: zeigeExport, einstellungen: zeigeEinstellungen, loeschen: zeigeLoeschen };
+const SEITEN = { konto: zeigeKonto, anlagen: zeigeAnlagen, anlage: zeigeAnlage, orte: zeigeOrte, benutzer: zeigeBenutzer, qr: zeigeQr, bericht: zeigeBericht, export: zeigeExport, einstellungen: zeigeEinstellungen, loeschen: zeigeLoeschen };
 
 /* ---------- Seite für Fremdfirmen (ohne Anmeldung, nur über den Link) ---------- */
 async function zeigeExtern() {
