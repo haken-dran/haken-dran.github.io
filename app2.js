@@ -1,4 +1,4 @@
-/* Oberfläche der Hausmeister-App, Teil 2: Eintragen, Konto, Benutzer, Anlagen und Orte */
+/* Oberfläche von Haken dran, Teil 2: Eintragen, Konto, Benutzer, Anlagen und Orte */
 /* ---------- Aufgabe eintragen ---------- */
 /* ---------- Schnellmeldungen: Knöpfe mit häufigen Mängeln. Administratoren ändern sie gleich hier im Formular. ---------- */
 let schnellModus = false, schnellAlt = null, zieht = null;

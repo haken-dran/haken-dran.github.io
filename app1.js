@@ -1,4 +1,4 @@
-/* Oberfläche der Hausmeister-App, Teil 1: Verbindung, Anmeldung, Liste und Aufgabe.
+/* Oberfläche von Haken dran, Teil 1: Verbindung, Anmeldung, Liste und Aufgabe.
    Die drei Teile app1.js bis app3.js teilen sich ihre Namen und werden in dieser Reihenfolge geladen. */
 const DEMO = !SERVER_URL, db = DEMO ? demoDb() : null;
 const VERSION = typeof APP_VERSION === 'string' ? APP_VERSION : '';
@@ -201,7 +201,7 @@ function kalenderDatei(a) {
   const text = v => String(v || '').replace(/\\/g, '\\\\').replace(/([;,])/g, '\\$1').replace(/\r?\n/g, '\\n'), fahrt = a.art === 'fahrt';
   const titel = fahrt ? 'Fahrdienst: Abholung' : a.titel, ort = fahrt ? a.fahrt?.von : a.ort;
   const mehr = fahrt ? (a.fahrt?.nach ? 'Ziel: ' + a.fahrt.nach + '. ' : '') + `Weitere Angaben stehen in der App „${appName()}“.` : a.beschreibung;
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hausmeister-App//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + a.id + '@hausmeister-app', 'DTSTAMP:' + utc(new Date()),
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Haken dran//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + a.id + '@hausmeister-app', 'DTSTAMP:' + utc(new Date()),
     'DTSTART:' + utc(new Date(t)), 'DTEND:' + utc(new Date(t + 36e5)), 'SUMMARY:' + text(titel), ort ? 'LOCATION:' + text(ort) : '', mehr ? 'DESCRIPTION:' + text(mehr) : '',
     'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(titel), 'TRIGGER:-PT60M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n') + '\r\n';
 }

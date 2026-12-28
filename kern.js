@@ -1,4 +1,4 @@
-/* Kern der Hausmeister-App: alle Regeln und Rechte.
+/* Kern von Haken dran: alle Regeln und Rechte.
    Läuft unverändert im Google-Skript (Server) und im Browser (Demo-Modus).
    "db" ist die austauschbare Speicherschicht (Google, Demo, später z. B. Synology). */
 

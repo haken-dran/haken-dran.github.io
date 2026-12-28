@@ -1,4 +1,4 @@
-/* Oberfläche der Hausmeister-App, Teil 3: QR-Codes und Etiketten, Berichte, Einstellungen, Updates und Start */
+/* Oberfläche von Haken dran, Teil 3: QR-Codes und Etiketten, Berichte, Einstellungen, Updates und Start */
 const QR_FORMATE = [['a4-klein', 'A4, klein (5 je Zeile)'], ['a4-mittel', 'A4, mittel (3 je Zeile)'], ['a4-gross', 'A4, groß (1 je Seite, als Aushang)'], ['dymo-57x32', 'Dymo-Etikett 11354 (57 × 32 mm)', '57mm 32mm']];
 /* Was auf die Codes kommt: An Orten meldet man Mängel, an Anlagen Störungen */
 function qrEintraege(id) {
@@ -246,7 +246,7 @@ function zeigeEinstellungen() {
     <label>Angaben zu Fahrgast, Adressen und Telefon<select id="es-fahrt"><option value="0">Behalten</option><option value="30">30 Tage nach der Fahrt löschen</option><option value="90">90 Tage nach der Fahrt löschen</option></select></label>
     <p class="klein" style="margin-top:-10px">Gelöscht werden auch Beschreibung, Notiz und Rückfragen der Fahrt. Dass sie stattfand, wann und wer gefahren ist, bleibt stehen.</p>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Speichern</button></form>
-    ${DEMO ? '' : `<section class="abschnitt"><h3>Sicherungskopie</h3><p class="klein">Einmal pro Woche legt der Server eine Kopie aller Daten in Google Drive ab, im Ordner „Hausmeister-App Sicherungen“. Die letzten acht bleiben erhalten. ${sich ? 'Letzte Kopie: ' + esc(tag(sich)) + '.' : 'Noch keine Kopie vorhanden, die erste entsteht am nächsten Morgen.'}</p></section>`}`;
+    ${DEMO ? '' : `<section class="abschnitt"><h3>Sicherungskopie</h3><p class="klein">Einmal pro Woche legt der Server eine Kopie aller Daten in Google Drive ab, im Ordner „Haken dran Sicherungen“. Die letzten acht bleiben erhalten. ${sich ? 'Letzte Kopie: ' + esc(tag(sich)) + '.' : 'Noch keine Kopie vorhanden, die erste entsteht am nächsten Morgen.'}</p></section>`}`;
   $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0);
   $('#einstform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#einstform .fehler'); f.textContent = ''; k.disabled = true;
@@ -272,7 +272,7 @@ function zeigeExport() {
       const r = await api('export', { von, bis }, 120);
       if (!r.aufgaben.length) throw new Error('In diesem Zeitraum gibt es keine Aufgaben.');
       const a = document.createElement('a'), u = URL.createObjectURL(new Blob(['\ufeff' + exportTabelle(r.aufgaben)], { type: 'text/csv;charset=utf-8' }));
-      a.href = u; a.download = `Hausmeister-Aufgaben ${von} bis ${bis}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000);
+      a.href = u; a.download = `Haken dran ${von} bis ${bis}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000);
       melde(`${r.aufgaben.length === 1 ? '1 Aufgabe' : r.aufgaben.length + ' Aufgaben'} als Tabelle gespeichert.`);
     } catch (x) { f.textContent = x.message; } finally { k.disabled = false; }
   };
