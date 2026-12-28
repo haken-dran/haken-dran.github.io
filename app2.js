@@ -301,7 +301,11 @@ function zeigeKonto() {
   b.innerHTML = zurueck() + `<h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}</p><div class="reihe"><button type="button" class="zweit" id="k-ab">Abmelden</button></div>
     ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}"><span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
     ${admin ? '<section class="abschnitt"><div class="oben2" style="margin-bottom:0"><h3>Benutzer</h3><span class="reihe" style="margin:0"><button type="button" class="zweit" id="k-viele">Mehrere anlegen</button><button type="button" class="knopf" id="k-neu">Benutzer anlegen</button></span></div><div id="k-form" style="margin-top:12px"></div><ul class="nutzer" id="k-liste"></ul></section>' : ''}
-    <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${intern() ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
+    ${admin ? `<section class="abschnitt" id="k-teilen"><h3>App weitergeben</h3><div class="teilen"><div class="zq">${qrBild(location.origin + location.pathname)}</div>
+      <div><p>Dieser Code öffnet die App auf dem Handy, zum Beispiel direkt vom Bildschirm gescannt. Dort lässt sie sich über „Als App installieren“ einrichten.</p>
+      <p class="klein" style="margin-top:6px;overflow-wrap:anywhere">${esc(location.origin + location.pathname)}</p>
+      <p class="klein" style="margin-top:6px">Einen Zugang mit Name und Start-PIN bekommt jeder über seinen eigenen Zettel: beim Anlegen oder unter „Ändern“ mit „Neue Start-PIN erzeugen“.</p></div></div></section>` : ''}
+    <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${intern() ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Über die Adresse lässt sich auch eine vergessene PIN neu festlegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
     <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form></section>
     ${VERSION ? `<section class="abschnitt"><h3 style="margin-bottom:6px">App</h3><p class="klein">Version ${esc(VERSION)}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
   if ($('#k-anzeige')) $('#k-anzeige').onclick = () => { if (hmAnzeige.anwenden().aktiv) lager.setze('ohneausgleich', true); else lager.weg('ohneausgleich'); hmAnzeige.anwenden(); zeigeKonto(); };
@@ -323,19 +327,29 @@ function nutzerForm(n) {
   w.innerHTML = `<form class="kasten" style="margin-bottom:14px"><h3>${n ? 'Benutzer ändern' : 'Neuer Benutzer'}</h3>
     <label>Name<input id="n-name" maxlength="80" required autocomplete="off" value="${esc(n?.name)}"></label>
     <label>Rolle<select id="n-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
-    <label>E-Mail (optional)<small>Für Hinweise auf Rückfragen</small><input id="n-mail" type="email" maxlength="120" autocomplete="off" value="${esc(n?.email)}"></label>
-    <label>${n ? 'Neue Start-PIN' : 'Start-PIN'}<small>${n ? 'Leer lassen, wenn die PIN bleiben soll' : '6 bis 12 Ziffern; wird bei der ersten Anmeldung geändert'}</small><input id="n-pin" inputmode="numeric" autocomplete="off" ${n ? '' : 'required'}></label>
-    ${n ? `<label class="schalter"><input type="checkbox" id="n-aktiv" ${n.aktiv ? 'checked' : ''}>Darf sich anmelden</label>` : ''}
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button><button type="button" class="zweit" id="n-ab" style="background:var(--bg)">Abbrechen</button></div></form>`;
+    <label>E-Mail (optional)<small>Für Benachrichtigungen und für „PIN vergessen“</small><input id="n-mail" type="email" maxlength="120" autocomplete="off" value="${esc(n?.email)}"></label>
+    ${n ? `<label class="schalter"><input type="checkbox" id="n-aktiv" ${n.aktiv ? 'checked' : ''}>Darf sich anmelden</label>`
+      : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
+    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab" style="background:var(--bg)">Abbrechen</button></div>
+    ${n ? `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen oder Zugang gesperrt? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab.</p>
+      <button type="button" class="zweit" id="n-zurueck" style="background:var(--bg)">Neue Start-PIN erzeugen</button></div>` : ''}</form>`;
   if (n) $('#n-rolle').value = n.rolle;
   $('#n-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; k.disabled = true;
     try {
-      await api('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, pin: $('#n-pin').value.trim(), aktiv: n ? $('#n-aktiv').checked : true } });
+      const r = await api('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? $('#n-aktiv').checked : true } });
+      if (r.pin) return zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Benutzer angelegt');
       if (sicht === 'konto') zeigeKonto();
       melde('Benutzer gespeichert.');
     } catch (x) { f.textContent = x.message; k.disabled = false; }
+  };
+  if (n) $('#n-zurueck').onclick = async e => {
+    if (!await frage(`Neue Start-PIN für ${n.name} erzeugen? Die bisherige PIN gilt dann nicht mehr.`, 'Erzeugen', true)) return;
+    mitKnopf(e.target, async () => {
+      const r = await api('benutzerSpeichern', { benutzer: { id: n.id, name: n.name, rolle: n.rolle, email: n.email, aktiv: n.aktiv, pinZurueck: true } });
+      if (r.pin) zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Neue Start-PIN für ' + r.name);
+    });
   };
   $('#n-name').focus();
 }
@@ -357,13 +371,15 @@ function nutzerVieleForm() {
   };
   $('#nv-namen').focus();
 }
-function zeigeZugaenge(neu, gab) {
-  const b = $('#blatt'), adresse = location.origin + location.pathname, code = neu.length ? qrBild(adresse) : '';
+/* Zugangszettel: Der QR-Code öffnet die App und meldet mit Name und Start-PIN an. Beides steht hinter dem # und geht so nicht an den Server der Seite. */
+const zugangAdresse = n => location.origin + location.pathname + '#start-' + n.pin + '-' + encodeURIComponent(n.name);
+function zeigeZugaenge(neu, gab, titel) {
+  const b = $('#blatt'), adresse = location.origin + location.pathname;
   b.scrollTop = 0;
-  b.innerHTML = `<div class="oben nichtdrucken"><button type="button" class="zweit" id="z-zurueck">Zurück</button></div><h2 class="nichtdrucken" style="margin-bottom:14px">${neu.length === 1 ? '1 Benutzer angelegt' : neu.length + ' Benutzer angelegt'}</h2>
-    <div class="nichtdrucken">${neu.length ? '<p>Die Start-PINs stehen nur jetzt hier. Bitte die Zettel drucken oder die PINs notieren, bevor Du diese Seite verlässt.</p>' : ''}
+  b.innerHTML = `<div class="oben nichtdrucken"><button type="button" class="zweit" id="z-zurueck">Zurück</button></div><h2 class="nichtdrucken" style="margin-bottom:14px">${esc(titel) || neu.length + ' Benutzer angelegt'}</h2>
+    <div class="nichtdrucken">${neu.length ? '<p>Der QR-Code öffnet die App und meldet gleich an, danach legt jeder seine eigene PIN fest. Die Start-PINs stehen nur jetzt hier: Bitte die Zettel drucken oder den Code direkt vom Bildschirm scannen lassen, bevor Du diese Seite verlässt.</p>' : ''}
     ${gab.length ? `<p class="klein" style="margin-top:8px">Schon vorhanden und deshalb nicht neu angelegt: ${esc(gab.join(', '))}</p>` : ''}${neu.length ? `<div class="reihe">${druckKnopf()}</div>` : ''}</div>
-    <div class="zettel">${neu.map(n => `<div><div class="zq">${code}</div><div><strong>Hausmeister-App</strong><span class="klein">${esc(adresse)}</span>
+    <div class="zettel">${neu.map(n => `<div><div class="zq">${qrBild(zugangAdresse(n))}</div><div><strong>Hausmeister-App</strong><span class="klein">Code mit der Handykamera scannen. Oder von Hand: ${esc(adresse)}</span>
       <dl><dt>Name</dt><dd>${esc(n.name)}</dd><dt>Start-PIN</dt><dd><b>${esc(n.pin)}</b></dd></dl><span class="klein">Bei der ersten Anmeldung legst Du Deine eigene PIN fest.</span></div></div>`).join('')}</div>`;
   $('#z-zurueck').onclick = zeigeKonto;
 }

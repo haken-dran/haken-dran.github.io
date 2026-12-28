@@ -416,6 +416,8 @@ if (ALS_APP) {
 function start() {
   $('#fassung').textContent = VERSION;
   if (istExtern()) return zeigeExtern();
+  if (istZugang()) return nutzeZugang();
+  if (istNeuePin()) return zeigeNeuePin();
   if (token && stand) { zeichne(); abgleich(); }
   else if (token) api('sync', {}).catch(e => { if (token && !$('#pinpflicht')) abgemeldet(e.message); });
   else abgemeldet('');

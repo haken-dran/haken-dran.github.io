@@ -60,7 +60,7 @@ function demoDb() {
     fotoLoeschen: function (id) { delete d.fotos[id]; sichern(); },
     hash: function (t) { return t; }, zufall: zufall, heute: heute, tag: tag,
     jetzt: function () { return new Date().toISOString(); },
-    mail: function () {}, push: function () {}, pushKey: function () { return ''; },
+    mail: function () {}, adresse: function () { return location.origin + location.pathname; }, push: function () {}, pushKey: function () { return ''; },
     rev: function () { return d.rev; }, revPlus: function () { d.rev++; sichern(); },
     sperre: function (fn) { return fn(); }
   };

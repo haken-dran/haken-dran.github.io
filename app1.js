@@ -33,6 +33,7 @@ const RUNDGAENGE = {
 const Sprache = window.SpeechRecognition || window.webkitSpeechRecognition;
 const istIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const istExtern = () => location.hash.startsWith('#extern-');
+const istNeuePin = () => location.hash.startsWith('#pin-'), istZugang = () => location.hash.startsWith('#start-');
 
 /* ---------- Verbindung ---------- */
 async function ruf(req, sekunden = 45) {
@@ -337,11 +338,71 @@ function abgemeldet(text) {
   w.innerHTML = `<form id="anmeldeform"><h2>Anmelden</h2>
     <label>Name<input id="a-name" autocomplete="username" autocapitalize="words" required></label>
     <label>PIN<input id="a-pin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
-    <p class="fehler" role="alert">${esc(text)}</p><button class="knopf">Anmelden</button></form>` +
+    <p class="fehler" role="alert">${esc(text)}</p><button class="knopf">Anmelden</button>
+    <button type="button" class="linkknopf" id="a-vergessen" style="justify-self:start">PIN vergessen?</button></form>` +
     (DEMO ? `<div class="demo"><h3>Demo ausprobieren als</h3><div class="reihe">${DEMO_NUTZER.map(n => `<button type="button" class="zweit" data-demo="${n[1]}">${ROLLE[n[0]]}</button>`).join('')}</div></div>`
       : '<p class="klein" style="margin-top:20px">Name und Start-PIN bekommst Du vom Administrator.</p>') + (installKnopf() && `<div class="reihe">${installKnopf()}</div>`);
   $('#anmeldeform').onsubmit = e => { e.preventDefault(); anmelden($('#a-name').value, $('#a-pin').value, e.submitter); };
   w.querySelectorAll('[data-demo]').forEach(k => k.onclick = () => anmelden(k.dataset.demo, DEMO_PIN, k));
+  $('#a-vergessen').onclick = () => zeigeVergessen($('#a-name').value);
+}
+/* PIN vergessen: Link per E-Mail anfordern. Die Antwort verrät nicht, ob es den Namen gibt. */
+function zeigeVergessen(name) {
+  const w = $('#anmeldung');
+  w.innerHTML = `<form id="vergessenform"><h2>PIN vergessen</h2><p>Gib Deinen Namen ein. Ist für Dich eine E-Mail-Adresse hinterlegt, bekommst Du einen Link, über den Du eine neue PIN festlegst.</p>
+    <label>Name<input id="v-name" autocomplete="username" autocapitalize="words" required value="${esc(name)}"></label>
+    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Link anfordern</button><button type="button" class="zweit" id="v-ab">Zurück</button></div>
+    <p class="klein">Ohne hinterlegte E-Mail-Adresse hilft ein Administrator: Er erzeugt unter „Benutzer“ eine neue Start-PIN.</p></form>`;
+  $('#v-ab').onclick = () => abgemeldet('');
+  $('#vergessenform').onsubmit = async e => {
+    e.preventDefault(); const k = e.submitter, f = $('#vergessenform .fehler'); f.textContent = ''; k.disabled = true;
+    try {
+      const r = await ruf({ aktion: 'pinVergessen', name: $('#v-name').value });
+      if (!r.ok) throw new Error(r.fehler);
+      w.innerHTML = `<div id="vergessenfertig"><h2>Sieh in Dein Postfach</h2><p>${DEMO ? 'In der Demo werden keine E-Mails verschickt.' : 'Wenn für diesen Namen eine E-Mail-Adresse hinterlegt ist, ist der Link jetzt unterwegs. Er gilt 60 Minuten.'}</p>
+        <p class="klein" style="margin-top:8px">Nichts angekommen? Sieh im Spam-Ordner nach oder wende Dich an einen Administrator.</p><div class="reihe"><button type="button" class="knopf" id="v-ab">Zur Anmeldung</button></div></div>`;
+      $('#v-ab').onclick = () => abgemeldet('');
+    } catch (x) { f.textContent = x.message; k.disabled = false; }
+  };
+  $('#v-name').focus();
+}
+/* Link aus der E-Mail: neue PIN festlegen und gleich angemeldet sein */
+function zeigeNeuePin() {
+  const code = location.hash.slice(5);
+  abgemeldet('');
+  $('#lage').textContent = 'Neue PIN festlegen';
+  const w = $('#anmeldung');
+  w.innerHTML = `<form id="neuepin"><h2>Neue PIN festlegen</h2><p>Mit Deiner PIN werden Einträge Dir zugeordnet. Gib sie nicht weiter.</p>
+    <label>Neue PIN<small>6 bis 12 Ziffern</small><input id="p-neu" type="password" inputmode="numeric" autocomplete="new-password" required></label>
+    <label>Neue PIN wiederholen<input id="p-zwei" type="password" inputmode="numeric" autocomplete="new-password" required></label><p class="fehler" role="alert"></p>
+    <div class="reihe" style="margin:0"><button class="knopf">Speichern und anmelden</button><button type="button" class="zweit" id="np-ab">Zur Anmeldung</button></div></form>`;
+  const weg = () => history.replaceState(null, '', location.pathname + location.search);
+  $('#np-ab').onclick = () => { weg(); abgemeldet(''); };
+  $('#neuepin').onsubmit = async e => {
+    e.preventDefault(); const k = e.submitter, f = $('#neuepin .fehler'); f.textContent = '';
+    if ($('#p-neu').value !== $('#p-zwei').value) { f.textContent = 'Die beiden PINs sind verschieden.'; return; }
+    k.disabled = true;
+    try {
+      const r = await ruf({ aktion: 'pinNeuSetzen', code, neu: $('#p-neu').value });
+      if (!r.ok) throw new Error(r.fehler);
+      weg(); token = r.token; lager.setze('token', token); uebernimm(r.stand); melde('Deine neue PIN ist gespeichert.');
+    } catch (x) { f.textContent = x.message; k.disabled = false; }
+  };
+}
+/* QR-Code vom Zugangszettel: Name und Start-PIN stehen hinter dem #. Sie werden sofort aus der Adresse entfernt. */
+async function nutzeZugang() {
+  const t = location.hash.slice(7), i = t.indexOf('-'), pin = t.slice(0, i);
+  let name = ''; try { name = decodeURIComponent(t.slice(i + 1)); } catch {}
+  history.replaceState(null, '', location.pathname + location.search);
+  if (i < 1 || !name) return start();
+  if (token && stand) {
+    zeichne();
+    if (stand.ich.name.toLowerCase() === name.toLowerCase() || !await frage(`Du bist als ${stand.ich.name} angemeldet. Abmelden und als ${name} anmelden?`, 'Wechseln', true)) return;
+    try { await api('abmelden'); } catch {}
+  }
+  abgemeldet('');
+  $('#a-name').value = name; $('#a-pin').value = pin;
+  anmelden(name, pin, $('#anmeldeform .knopf'));
 }
 async function anmelden(name, pin, knopf) {
   const f = $('#anmeldung .fehler'); f.textContent = ''; knopf.disabled = true;
@@ -526,6 +587,8 @@ function zeichneBlatt() {
   b.innerHTML = '<p class="leer">Wähle links eine Aufgabe aus oder trag eine neue ein.</p>'; letztesBlatt = '';
 }
 addEventListener('hashchange', () => {
+  if (istZugang()) return nutzeZugang();
+  if (istNeuePin()) return zeigeNeuePin();
   if (istExtern()) return zeigeExtern();
   if (!$('#extern').hidden) { $('#extern').hidden = true; return start(); }
   if (stand) { zeichneBlatt(); zeichneListe(); }

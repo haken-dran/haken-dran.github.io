@@ -180,11 +180,41 @@ function anmelden_(req, db) {
   var b = db.alle('Benutzer').filter(function (x) { return x.aktiv && x.name.toLowerCase() === name; })[0];
   pruefe(b, falsch);
   pruefe(pinVersuch_(db, b, req.pin), falsch);
-  var jetzt = db.jetzt();
+  return { token: sitzung_(db, b), pinNeu: !!b.pinNeu, name: b.name, stand: b.pinNeu ? null : stand_(db, b) };
+}
+function sitzung_(db, b) {
+  var jetzt = db.jetzt(), token = db.zufall() + db.zufall();
   db.alle('Sitzungen').forEach(function (s) { if (s.bis < jetzt) db.loesche('Sitzungen', s.id); });
-  var token = db.zufall() + db.zufall();
   db.setze('Sitzungen', { id: db.hash(token), benutzer: b.id, bis: new Date(Date.parse(jetzt) + 90 * 864e5).toISOString() });
-  return { token: token, pinNeu: !!b.pinNeu, name: b.name, stand: b.pinNeu ? null : stand_(db, b) };
+  return token;
+}
+/* PIN vergessen: Wer eine E-Mail-Adresse hinterlegt hat, bekommt einen Link, über den er eine neue PIN festlegt.
+   Die bisherige PIN gilt weiter, bis das geschehen ist. So kann niemand einen anderen aussperren, nur weil er dessen Namen kennt.
+   Die Antwort ist immer dieselbe und verrät nicht, ob es den Namen gibt. Grenzen: je Person alle 10 Minuten und dreimal am Tag,
+   insgesamt 15 Personen am Tag, damit das Tageskontingent für E-Mails nicht aufgebraucht wird. */
+var RESET_MINUTEN = 60;
+function pinVergessen_(req, db) {
+  var name = text_(req.name, 80).toLowerCase(), jetzt = db.jetzt(), heute = db.tag(jetzt), alle = db.alle('Benutzer');
+  var b = alle.filter(function (x) { return x.aktiv && x.name.toLowerCase() === name; })[0];
+  if (!b || !b.email || !db.adresse) return;
+  var zahl = b.resetZahl && b.resetZahl.tag === heute ? b.resetZahl.n : 0;
+  var heuteSchon = alle.filter(function (x) { return x.resetZahl && x.resetZahl.tag === heute; }).length;
+  if (zahl >= 3 || (!zahl && heuteSchon >= 15) || (b.resetAm && Date.parse(jetzt) - Date.parse(b.resetAm) < 10 * 60000)) return;
+  var code = db.zufall() + db.zufall();
+  b.resetHash = db.hash(code); b.resetBis = new Date(Date.parse(jetzt) + RESET_MINUTEN * 60000).toISOString(); b.resetAm = jetzt; b.resetZahl = { tag: heute, n: zahl + 1 };
+  db.setze('Benutzer', b);
+  db.mail(b.email, 'Hausmeister-App: Neue PIN festlegen', 'Hallo ' + b.name + ',\n\nfür Deinen Zugang wurde eine neue PIN angefordert. Über diesen Link legst Du sie fest:\n\n' +
+    db.adresse() + '#pin-' + code + '\n\nDer Link gilt ' + RESET_MINUTEN + ' Minuten und nur einmal. Deine bisherige PIN bleibt gültig, bis Du eine neue festgelegt hast.' +
+    '\nWenn Du das nicht warst, musst Du nichts tun.', '');
+}
+function pinNeuSetzen_(req, db) {
+  var h = db.hash(String(req.code || '')), jetzt = db.jetzt();
+  var b = db.alle('Benutzer').filter(function (x) { return x.aktiv && x.resetHash && x.resetHash === h && x.resetBis > jetzt; })[0];
+  pruefe(b, 'Dieser Link ist nicht mehr gültig. Bitte „PIN vergessen“ noch einmal wählen.', 'LINK');
+  setzePin_(db, b, pinOk_(req.neu)); b.pinNeu = false; b.fehlversuche = 0; b.gesperrtBis = ''; b.resetHash = ''; b.resetBis = '';
+  db.setze('Benutzer', b);
+  sitzungenLoeschen_(db, b.id);
+  return { ok: true, token: sitzung_(db, b), name: b.name, stand: stand_(db, b) };
 }
 
 var AKTIONEN = {
@@ -505,13 +535,15 @@ var AKTIONEN = {
     pruefe(name, 'Bitte einen Namen eingeben.');
     pruefe(ROLLEN.indexOf(e.rolle) >= 0, 'Unbekannte Rolle.');
     pruefe(!alle.some(function (x) { return x.id !== b.id && x.name.toLowerCase() === name.toLowerCase(); }), 'Diesen Namen gibt es schon.');
-    pruefe(e.id || e.pin, 'Bitte eine Start-PIN vergeben.');
     b.name = name; b.rolle = e.rolle; b.aktiv = e.aktiv !== false; b.email = mail_(e.email);
     pruefe((b.rolle === 'admin' && b.aktiv) || alle.some(function (x) { return x.id !== b.id && x.rolle === 'admin' && x.aktiv; }),
       'Mindestens ein aktiver Administrator muss bleiben.');
-    if (e.pin) { setzePin_(db, b, pinOk_(e.pin)); b.pinNeu = true; b.fehlversuche = 0; b.gesperrtBis = ''; }
+    // Neue Benutzer und zurückgesetzte Zugänge bekommen eine zufällige Start-PIN. Sie steht nur in dieser einen Antwort.
+    var pin = e.pin ? pinOk_(e.pin) : !e.id || e.pinZurueck ? startPin_(db) : '';
+    if (pin) { setzePin_(db, b, pin); b.pinNeu = true; b.fehlversuche = 0; b.gesperrtBis = ''; b.resetHash = ''; b.resetBis = ''; }
     db.setze('Benutzer', b);
-    if (e.pin || !b.aktiv) sitzungenLoeschen_(db, b.id);
+    if (pin || !b.aktiv) sitzungenLoeschen_(db, b.id);
+    if (pin && !e.pin) return { pin: pin, name: b.name };
   },
 
   /* Viele Benutzer auf einmal: je Name eine zufällige Start-PIN, die nur in dieser Antwort steht */
@@ -643,6 +675,8 @@ function verarbeite(req, db) {
   try {
     var a = req.aktion;
     if (a === 'anmelden') return db.sperre(function () { var r = anmelden_(req, db); r.ok = true; return r; });
+    if (a === 'pinVergessen') return db.sperre(function () { pinVergessen_(req, db); return { ok: true }; });
+    if (a === 'pinNeuSetzen') return db.sperre(function () { return pinNeuSetzen_(req, db); });
     if (a === 'externLesen' || a === 'externFoto') {
       var x = extern_(req, db), t = x.a;
       if (a === 'externFoto') {
@@ -677,7 +711,7 @@ function verarbeite(req, db) {
       var b = wer();
       pruefe(pinStimmt_(db, b, req.alt), 'Die bisherige PIN stimmt nicht.');
       pruefe(req.alt !== req.neu, 'Bitte eine andere PIN als bisher wählen.');
-      setzePin_(db, b, pinOk_(req.neu)); b.pinNeu = false;
+      setzePin_(db, b, pinOk_(req.neu)); b.pinNeu = false; b.resetHash = ''; b.resetBis = '';
       db.setze('Benutzer', b);
       sitzungenLoeschen_(db, b.id, sid);
       return { ok: true, stand: stand_(db, b) };
