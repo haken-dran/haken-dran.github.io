@@ -281,7 +281,9 @@ function hilfeStelle() {
 }
 $('#hilfeknopf').onclick = () => {
   if (!ALS_APP) { open('https://haken-dran.github.io/handbuch.html#' + hilfeStelle(), '_blank', 'noopener'); return; }
-  const f = $('#hilfe iframe'), n = document.createElement('iframe'); n.title = 'Handbuch'; n.src = 'handbuch.html#' + hilfeStelle(); f.replaceWith(n); // neu anlegen, damit die Stelle sicher angesprungen wird und kein Eintrag im Verlauf entsteht
+  const f = $('#hilfe iframe'), n = document.createElement('iframe'); n.title = 'Handbuch'; const ziel = 'handbuch.html#' + hilfeStelle(); f.replaceWith(n);
+  fetch('handbuch.html', { cache: 'no-cache' }).catch(() => {}).then(() => { n.src = ziel; }); // erst auffrischen, sonst zeigt der Browser bis zu zehn Minuten die alte Fassung
+  // Rahmen // neu anlegen, damit die Stelle sicher angesprungen wird und kein Eintrag im Verlauf entsteht
   $('#hilfe').showModal();
 };
 $('.hilfekopf button').onclick = () => $('#hilfe').close();
