@@ -14,7 +14,7 @@ var STANDARD = {
   qrText: 'Etwas defekt? Code scannen und melden.', qrZusatz: '',
   fahrtLoeschen: 0,     // Angaben zu Fahrdiensten so viele Tage nach der Erledigung löschen (0 = behalten)
   erinnern: true,       // an Fristen erinnern: vorab die Zuständigen, bei Überfälligkeit den Auftraggeber
-  appName: 'Hausmeister' // Name im Kopf der App, auf Zetteln und in Nachrichten
+  appName: 'Haken dran' // Name im Kopf der App, auf Zetteln und in Nachrichten
 };
 var MAX_TEILE = 30;
 var MAX_SCHNELL = 12;
@@ -44,7 +44,7 @@ function mitVertretung_(db, b) {
   return b;
 }
 /* Name der App in Nachrichten */
-function appName_(db) { var n = einstellungen_(db).appName; return !n || n === 'Hausmeister' ? 'Hausmeister-App' : n; }
+function appName_(db) { return einstellungen_(db).appName || STANDARD.appName; }
 function sende_(db, an, betreff, text, aufgabeId) { db.mail(an, betreff, text, aufgabeId, appName_(db)); }
 /* Status setzen, rückfragen, erledigt melden: wer zuständig ist, dazu jeder Administrator */
 function darf_(a, ich) { return ich.rolle === 'admin' || zustaendig_(a, ich); }
@@ -114,6 +114,7 @@ function jpegs_(liste, max) {
 function einstellungen_(db) {
   var e = db.alle('Einstellungen')[0] || {}, o = { id: 'haus' };
   Object.keys(STANDARD).forEach(function (k) { o[k] = e[k] === undefined ? STANDARD[k] : e[k]; });
+  if (o.appName === 'Hausmeister') o.appName = STANDARD.appName; // so hieß die App bis Beta 23
   return o;
 }
 function ohneDoppelte_(l) {

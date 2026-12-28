@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
 });
 // Push kommt ohne Inhalt an: Die Einzelheiten stehen nach dem Antippen in der App
 // Den Namen der App legt die Seite nach der Anmeldung im Zwischenspeicher ab
-const appName = () => caches.open('hm-einstellung').then(c => c.match('appname')).then(r => r ? r.text() : '').catch(() => '').then(n => !n || n === 'Hausmeister' ? 'Hausmeister-App' : n);
+const appName = () => caches.open('hm-einstellung').then(c => c.match('appname')).then(r => r ? r.text() : '').catch(() => '').then(n => !n || n === 'Hausmeister' ? 'Haken dran' : n);
 self.addEventListener('push', e => e.waitUntil(appName().then(n => self.registration.showNotification(n, {
   body: 'Es gibt etwas Neues für Dich. Zum Ansehen antippen.', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'hausmeister'
 }))));

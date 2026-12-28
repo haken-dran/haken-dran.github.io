@@ -14,7 +14,7 @@ button:disabled{opacity:.55;cursor:wait}
 input:not([type=checkbox]),textarea,select{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--rand);border-radius:8px;background:var(--bg)}
 textarea{min-height:92px;resize:vertical}
 
-#kopf{background:var(--blau);color:#fff;flex:none;padding:calc(16px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) 16px max(20px,env(safe-area-inset-left,0px))}
+#kopf{background:linear-gradient(120deg,#153f80,var(--blau) 55%,#2a66bd);color:#fff;flex:none;padding:calc(16px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) 16px max(20px,env(safe-area-inset-left,0px))}
 .innen{display:flex;justify-content:space-between;align-items:center;gap:16px}
 h1{font-size:32px;line-height:1.05;letter-spacing:-.02em}#lage{margin-top:4px}.titel{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}#fassung{font-size:13px;white-space:nowrap;color:#dbe6f7}
 .leise{background:#ffffff26;color:#fff;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -137,3 +137,4 @@ html:not(.schmal) .nurklein{display:none}
 @media(max-width:520px){.ausw.zahl th,.ausw.zahl th:not(:first-child){font-size:12px;white-space:normal;hyphens:manual;vertical-align:bottom}.ausw.zahl th,.ausw.zahl td{padding-right:6px}}
 .teile{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}.teile li{display:flex;gap:10px;align-items:flex-start;padding:4px 0}.teile .zeichen{flex:0 0 22px;height:22px;color:var(--ok)}.teile .zeichen svg{width:22px;height:22px}
 .teile .durch{text-decoration:line-through;color:var(--matt)}.teile label.schalter{margin:0;font-weight:400}
+#kopf h1 svg{display:block;height:1.42em;width:auto;overflow:visible;margin:-.08em 0 .02em}.titel:has(svg){align-items:flex-end;width:auto}
