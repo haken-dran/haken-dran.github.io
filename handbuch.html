@@ -31,7 +31,7 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:t
     bloecke.push({ el: s.querySelector('header'), titel, text: titel, art: 0, s });
     s.querySelectorAll('.inhalt h2,.inhalt h3,.inhalt p,.inhalt li,.inhalt tr,.inhalt .tipp,.ablauf div,.adresse div').forEach(e => {
       if (e.parentElement.closest('.tipp,li')) return;
-      const kopf = /^H[23]$/.test(e.tagName), kasten = e.matches('.tipp,.ablauf div'), text = [...e.childNodes].filter(n => !(e.matches('.ablauf div') && n.nodeName === 'B')).map((n, i) => n.textContent.trim() + (kasten && !i ? ':' : '')).join(' ').replace(/\s+([.,:;?!)])/g, '$1').replace(/\( /g, '(').replace(/ ?\(siehe dort\)/, '').trim();
+      const kopf = /^H[23]$/.test(e.tagName), kasten = e.matches('.tipp,.ablauf div'), text = [...e.childNodes].filter(n => !(e.matches('.ablauf div') && n.nodeName === 'B')).map((n, i) => n.textContent.trim() + (kasten && !i ? ':' : '')).join(' ').replace(/\s+([.,:;?!)])/g, '$1').replace(/\( /g, '(').replace(/ ?\(siehe dort\)/, '').replace(/^\d /, '').trim();
       if (kopf) unter = text;
       if (text) bloecke.push({ el: e, titel, unter: kopf ? '' : unter, text, art: kopf ? 1 : 2, s });
     });
