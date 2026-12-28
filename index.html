@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Hausmeister-Aufgaben</title>
+<meta name="claude:search" content="Aufgaben-App für Hausmeister und Gebäudetechnik. Mitarbeiter tragen Arbeiten mit Foto, Ort und Termin ein, der Hausmeister meldet sie mit Datum, Uhrzeit und Namen als erledigt. Mit Rundgängen samt Protokoll, Anlagen und Wartungsfristen, QR-Codes je Ort, Rückfragen und Monatsbericht. Blauer Kopfbereich, Liste links, Details rechts; auch Facility-Ticketsystem oder Mängelmelder genannt.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c4f9c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hausmeister">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script src="anzeige.js"></script>
+</head>
+<body>
+<header id="kopf">
+  <div class="innen">
+    <div><div class="titel"><h1>Hausmeister</h1><span id="fassung"></span></div><p id="lage" aria-live="polite">Wird geladen</p></div>
+    <a href="#konto" id="kontoknopf" class="leise" hidden></a>
+  </div>
+</header>
+<p id="hinweis" role="status" hidden></p>
+<div id="update" role="status" hidden><span></span><button type="button" class="knopf">Jetzt aktualisieren</button></div>
+<main id="anmeldung" hidden></main>
+<main id="extern" hidden></main>
+<main id="arbeit" hidden>
+  <section id="links" aria-label="Aufgabenliste">
+    <div id="werkzeug">
+      <div class="wahl" role="group" aria-label="Anzeige">
+        <button type="button" data-filter="tag" hidden>Heute</button><button type="button" data-filter="offen">Offene</button><button type="button" data-filter="alle">Alle</button>
+      </div>
+      <select id="bereichwahl" aria-label="Nach Bereich filtern" hidden></select>
+      <input id="suche" type="search" placeholder="Suchen" aria-label="Aufgaben durchsuchen">
+      <a href="#neu" class="knopf" id="neuknopf">Aufgabe eintragen</a>
+    </div>
+    <button type="button" id="ungelesen" hidden></button>
+    <div id="liste"></div>
+  </section>
+  <aside id="blatt" aria-label="Details"></aside>
+</main>
+<div id="meldung" role="status" aria-live="polite" hidden></div>
+<dialog id="frage"><p></p><div class="reihe"><button type="button" class="zweit" value="nein">Abbrechen</button><button type="button" class="gefahr" value="ja"></button></div></dialog>
+<dialog id="info"><div></div><div class="reihe"><button type="button" class="knopf">Schließen</button></div></dialog>
+<dialog id="grossbild"><img alt="Foto zur Aufgabe"><button type="button" class="knopf">Schließen</button></dialog>
+<script src="version.js"></script>
+<script src="config.js"></script>
+<script src="kern.js"></script>
+<script src="demo.js"></script>
+<script src="qr.js"></script>
+<script src="app1.js"></script>
+<script src="app2.js"></script>
+<script src="app3.js"></script>
+</body>
+</html>
