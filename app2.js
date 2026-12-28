@@ -158,7 +158,8 @@ function zeigeFormular(art, zielId) {
       <label>Abholen bei<input id="f-von" maxlength="160" autocomplete="off" placeholder="Straße, Hausnummer, Ort" value="${esc(ft.von)}"></label>
       <label>Bringen nach<input id="f-nach" maxlength="160" autocomplete="off" value="${esc(a?.art === 'fahrt' ? ft.nach : 'Klinik')}"></label>
       <label>Telefon für Rückfragen unterwegs<input id="f-tel" type="tel" maxlength="40" autocomplete="off" value="${esc(ft.tel)}"></label>
-      <p class="klein">Fahrdienste sehen nur der Hausmeister, die Administratoren und wer sie eingetragen hat. In E-Mails steht nur der Termin.</p></div>` : ''}
+      <p class="klein">Einen Fahrdienst sieht nur, wer dafür zuständig ist, dazu die Administratoren und wer ihn eingetragen hat. In E-Mails steht nur der Termin.</p></div>` : ''}
+    ${!stoer && leute(a?.fuer).length ? `<label>Zuständig<small>Wer soll es erledigen?</small><select id="f-fuer">${fuerWahl(a?.fuer || '')}</select></label>` : ''}
     <label id="f-ortfeld">Ort<input id="f-ort" maxlength="120" list="orte" value="${esc(a?.ort ?? qrOrt?.name ?? stoer?.ort ?? v.ort)}"><datalist id="orte">${orte.map(o => `<option value="${esc(o)}">`).join('')}</datalist><small id="f-orthinweis" aria-live="polite"></small></label>
     ${bereiche.length ? `<label>Bereich<select id="f-bereich"><option value="">Kein Bereich</option>${bereiche.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>` : ''}
     <label>Beschreibung<textarea id="f-text" maxlength="2000">${esc(a?.beschreibung)}</textarea></label>
@@ -244,7 +245,7 @@ function zeigeFormular(art, zielId) {
     // Bei einer Störung steht die Anlage vorn im Titel, damit die Liste für sich spricht
     const fahrt = istFahrt(), eingabe = $('#f-titel').value.trim() || (fahrt ? 'Fahrdienst' : ''), titel = stoer && !eingabe.toLowerCase().startsWith(stoer.name.toLowerCase()) ? stoer.name + ': ' + eingabe : eingabe;
     const aufgabe = { id: f.id, titel, ort: fahrt ? '' : $('#f-ort').value, ortId: fahrt ? '' : f.ortId, bereich: bw ? bw.value : '', beschreibung: $('#f-text').value, faellig: $('#f-datum').value, uhrzeit: $('#f-zeit').value,
-      dringend: $('#f-dringend').checked, fotos: f.fotos, anlageId: f.anlageId, wartung: f.wartung,
+      dringend: $('#f-dringend').checked, fotos: f.fotos, anlageId: f.anlageId, wartung: f.wartung, fuer: $('#f-fuer')?.value,
       fahrt: fahrt ? { gast: $('#f-gast').value, von: $('#f-von').value, nach: $('#f-nach').value, tel: $('#f-tel').value } : null,
       punkte: !fahrt && $('#f-rund')?.checked ? $('#f-punkte').value.split('\n') : [],
       wiederholung: !x ? null : x === 'frei' ? { n: +$('#f-n').value, einheit: $('#f-einheit').value } : { n: 1, einheit: x } };
@@ -298,10 +299,10 @@ function zeigeKonto() {
   const faellig = stand.anlagen.filter(x => ['rot', 'gelb'].includes(ampel(x)[0])).length;
   const menue = [intern() && ['anlagen', 'Anlagen und Wartung', faellig ? (faellig === 1 ? '1 Wartung steht an' : faellig + ' Wartungen stehen an') : ''], admin && ['orte', 'Orte und QR-Codes', stand.orte.length ? (stand.orte.length === 1 ? '1 Ort' : stand.orte.length + ' Orte') : ''],
     admin && ['benutzer', 'Benutzer', stand.benutzer.length + ' angelegt'],
-    admin && ['bericht', 'Monatsbericht'], admin && ['export', 'Export für Excel'], admin && ['einstellungen', 'Einstellungen'], admin && ['loeschen', 'Alte Daten löschen']].filter(Boolean);
+    admin && ['bericht', 'Auswertung', 'Monatsbericht'], admin && ['export', 'Export für Excel'], admin && ['einstellungen', 'Einstellungen'], admin && ['loeschen', 'Alte Daten löschen']].filter(Boolean);
   b.innerHTML = zurueck() + `<h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}</p><div class="reihe"><button type="button" class="zweit" id="k-ab">Abmelden</button></div>
     ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}"><span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
-    <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${intern() ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Über die Adresse lässt sich auch eine vergessene PIN neu festlegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
+    <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${stand.ich.rolle === 'hausmeister' ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : stand.ich.ausfuehrend ? 'Du bekommst eine Nachricht, wenn Dir eine Aufgabe zugewiesen wird, und zu Rückfragen und Antworten.' : intern() ? 'Du bekommst eine Nachricht zu Rückfragen und Antworten und wenn Deine Meldung erledigt ist.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Über die Adresse lässt sich auch eine vergessene PIN neu festlegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
     <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form>
       <p class="klein" id="k-pinhilfe" style="margin-top:10px">Bisherige PIN vergessen? Abmelden und auf der Anmeldeseite „PIN vergessen?“ wählen, dafür muss oben eine E-Mail-Adresse gespeichert sein. ${admin ? 'Sonst kann ein anderer Administrator unter „Benutzer“ eine neue Start-PIN für Dich erzeugen.' : 'Sonst erzeugt ein Administrator eine neue Start-PIN für Dich.'}</p></section>
     ${VERSION ? `<section class="abschnitt"><h3 style="margin-bottom:6px">App</h3><p class="klein">Version ${esc(VERSION)}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
@@ -327,7 +328,7 @@ function zeigeBenutzer() {
 function nutzerListe() {
   const l = $('#k-liste');
   l.innerHTML = [...stand.benutzer].sort((a, b) => b.aktiv - a.aktiv || a.name.localeCompare(b.name, 'de')).map(n =>
-    `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.aktiv ? '' : ', gesperrt'}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">Ändern</button></li>`).join('');
+    `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.ausfuehrend && n.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}${n.aktiv ? '' : ', gesperrt'}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">Ändern</button></li>`).join('');
   l.onclick = e => { const id = e.target.dataset.nutzer; if (id) nutzerForm(stand.benutzer.find(n => n.id === id)); };
 }
 function nutzerForm(n) {
@@ -336,6 +337,8 @@ function nutzerForm(n) {
     <label>Name<input id="n-name" maxlength="80" required autocomplete="off" value="${esc(n?.name)}"></label>
     <label>Rolle<select id="n-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
     <label>E-Mail (optional)<small>Für Benachrichtigungen und für „PIN vergessen“</small><input id="n-mail" type="email" maxlength="120" autocomplete="off" value="${esc(n?.email)}"></label>
+    <label class="schalter"><input type="checkbox" id="n-aus" ${n?.ausfuehrend ? 'checked' : ''}>Erledigt Aufgaben (Ausführende)</label>
+    <p class="klein" id="n-aushinweis" style="margin-top:-8px"></p>
     ${n ? `<label class="schalter"><input type="checkbox" id="n-aktiv" ${n.aktiv ? 'checked' : ''}>Darf sich anmelden</label>`
       : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab" style="background:var(--bg)">Abbrechen</button></div>
@@ -343,11 +346,19 @@ function nutzerForm(n) {
       : `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen oder Zugang gesperrt? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab. Bei der nächsten Anmeldung legt ${esc(n.name)} wieder eine eigene PIN fest.</p>
       <button type="button" class="zweit" id="n-zurueck" style="background:var(--bg)">Neue Start-PIN erzeugen</button></div>`}</form>`;
   if (n) $('#n-rolle').value = n.rolle;
+  // Der Hausmeister erledigt immer Aufgaben. Bei allen anderen entscheidet der Haken, ob man ihnen Aufgaben zuweisen kann.
+  const ausAnsicht = () => {
+    const hm = $('#n-rolle').value === 'hausmeister', k = $('#n-aus');
+    if (hm) { k.dataset.wahl ??= k.checked ? '1' : ''; k.checked = true; } else if (k.dataset.wahl !== undefined) { k.checked = !!k.dataset.wahl; delete k.dataset.wahl; }
+    k.disabled = hm;
+    $('#n-aushinweis').textContent = hm ? 'Der Hausmeister erledigt immer Aufgaben. Alles ohne eigene Zuweisung geht an ihn.' : 'Mit Haken lassen sich dieser Person Aufgaben zuweisen. Sie bekommt dafür die Ansichten „Heute“ und „Meine“.';
+  };
+  $('#n-rolle').onchange = ausAnsicht; ausAnsicht();
   $('#n-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; k.disabled = true;
     try {
-      const r = await api('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? $('#n-aktiv').checked : true } });
+      const r = await api('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? $('#n-aktiv').checked : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked } });
       if (r.pin) return zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Benutzer angelegt');
       if (sicht === 'benutzer') zeigeBenutzer();
       melde('Benutzer gespeichert.');
@@ -356,7 +367,7 @@ function nutzerForm(n) {
   if (n && !selbst) $('#n-zurueck').onclick = async e => {
     if (!await frage(`Neue Start-PIN für ${n.name} erzeugen? Die bisherige PIN gilt dann nicht mehr.`, 'Erzeugen', true)) return;
     mitKnopf(e.target, async () => {
-      const r = await api('benutzerSpeichern', { benutzer: { id: n.id, name: n.name, rolle: n.rolle, email: n.email, aktiv: n.aktiv, pinZurueck: true } });
+      const r = await api('benutzerSpeichern', { benutzer: { id: n.id, name: n.name, rolle: n.rolle, email: n.email, aktiv: n.aktiv, ausfuehrend: n.rolle !== 'hausmeister' && n.ausfuehrend, pinZurueck: true } });
       if (r.pin) zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Neue Start-PIN für ' + r.name);
     });
   };
@@ -368,6 +379,7 @@ function nutzerVieleForm() {
   w.innerHTML = `<form class="kasten" style="margin-bottom:14px"><h3>Mehrere Benutzer anlegen</h3>
     <label>Namen<small>Ein Name je Zeile, zum Beispiel aus einer Liste kopiert. Höchstens 100 auf einmal.</small><textarea id="nv-namen" required autocomplete="off" style="min-height:160px"></textarea></label>
     <label>Rolle für alle<select id="nv-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
+    <label class="schalter"><input type="checkbox" id="nv-aus">Erledigen Aufgaben (Ausführende)</label>
     <p class="klein">Jeder bekommt eine eigene zufällige Start-PIN. Die Zettel mit den PINs werden danach einmal angezeigt und lassen sich drucken.</p>
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Anlegen</button><button type="button" class="zweit" id="nv-ab" style="background:var(--bg)">Abbrechen</button></div></form>`;
   $('#nv-ab').onclick = () => w.innerHTML = '';
@@ -375,7 +387,7 @@ function nutzerVieleForm() {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w), namen = $('#nv-namen').value.split('\n').map(x => x.trim()).filter(Boolean); f.textContent = '';
     if (namen.length > 100) { f.textContent = `Das sind ${namen.length} Namen. Bitte höchstens 100 auf einmal.`; return; }
     k.disabled = true; k.textContent = 'Wird angelegt';
-    try { const r = await api('benutzerViele', { namen, rolle: $('#nv-rolle').value }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
+    try { const r = await api('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
     catch (x) { f.textContent = x.message; k.disabled = false; k.textContent = 'Anlegen'; }
   };
   $('#nv-namen').focus();

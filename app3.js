@@ -184,20 +184,42 @@ function zeigeQr(id) {
 }
 
 /* ---------- Monatsbericht ---------- */
+/* Vermerk zur Frist: nur Aufgaben mit Termin haben eine */
+const ortsTag = iso => new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ });
+const fristText = (f, kurz) => f.art === 'spaet' ? (kurz ? 'nein, ' : 'Verspätet um ') + (f.tage === 1 ? '1 Tag' : f.tage + ' Tage') + (kurz ? ' zu spät' : '')
+  : f.art === 'ueberfaellig' ? (kurz ? 'offen, überfällig seit ' : 'Überfällig seit ') + (f.tage === 1 ? '1 Tag' : f.tage + ' Tagen') : f.art === 'puenktlich' ? (kurz ? 'ja' : 'Fristgerecht') : '';
 function zeigeBericht() {
   if (stand.ich.rolle !== 'admin') return gesperrt();
   const b = $('#blatt'), monat = merk.monat ||= heute().slice(0, 7);
-  b.innerHTML = kopf('Monatsbericht', 'konto') + `<form id="berichtform" class="reihe nichtdrucken" style="margin-top:0"><input type="month" id="b-monat" value="${esc(monat)}" aria-label="Monat" placeholder="2026-12" style="flex:1 1 160px;width:auto"><button class="knopf">Anzeigen</button></form><div id="b-inhalt" aria-live="polite"><p class="leer">Wird geladen</p></div>`;
+  b.innerHTML = kopf('Auswertung', 'konto') + `<form id="berichtform" class="reihe nichtdrucken" style="margin-top:0"><input type="month" id="b-monat" value="${esc(monat)}" aria-label="Monat" placeholder="2026-12" style="flex:1 1 160px;width:auto"><button class="knopf">Anzeigen</button></form><div id="b-inhalt" aria-live="polite"><p class="leer">Wird geladen</p></div>`;
   $('#berichtform').onsubmit = e => { e.preventDefault(); merk.monat = $('#b-monat').value; zeigeBericht(); };
   const balken = (titel, l) => l.length ? `<h3 class="abschnitt" style="margin-bottom:8px">${titel}</h3>${l.map(([n, z]) => `<div class="balken"><span>${esc(n)}</span><span><i style="width:${Math.round(z / l[0][1] * 100)}%"></i></span><b>${z}</b></div>`).join('')}` : '';
+  const d = t => t ? t.split('-').reverse().join('.') : '', rot = n => n ? `<b class="spaet">${n}</b>` : '0';
+  const dk = t => { const [j, m, tg] = t.split('-'); return `${esc(tg)}.${esc(m)}.<span class="jahr">${esc(j)}</span>`; }; // auf schmalen Displays ohne Jahr
   api('bericht', { monat }).then(({ bericht: r }) => {
     if (sicht !== 'bericht' || !$('#b-inhalt')) return;
-    const name = new Date(r.monat + '-15T12:00:00Z').toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const name = new Date(r.monat + '-15T12:00:00Z').toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' }), pers = r.personen || [];
+    const sum = k => pers.reduce((n, g) => n + g[k], 0);
+    // Einzelaufstellung: was die Person im Monat erledigt hat und was bei ihr heute noch offen ist
+    const aufstellung = g => `<section class="person"><h3>${esc(g.name)}</h3>
+      <p class="klein">${g.erledigt} erledigt, davon ${g.puenktlich} fristgerecht und ${g.spaet} verspätet. ${g.offen} offen, davon ${g.ueberfaellig} überfällig.</p>
+      <table class="ausw"><thead><tr><th>Aufgabe</th><th>Termin</th><th>Erledigt</th><th>Frist</th></tr></thead><tbody>${g.zeilen.map(z => `<tr class="${z.frist === 'spaet' || z.frist === 'ueberfaellig' ? 'spaet' : ''}">
+        <td>${esc(z.titel)}${z.dringend ? ' <span class="marke">Dringend</span>' : ''}${z.ort ? `<span class="klein">${esc(z.ort)}</span>` : ''}</td><td>${z.faellig ? dk(z.faellig) + (z.uhrzeit ? `<span class="klein">${esc(z.uhrzeit)} Uhr</span>` : '') : '<span class="klein">ohne</span>'}</td>
+        <td>${z.erledigt ? dk(z.erledigt) + (z.von && z.von !== g.name ? `<span class="klein">${esc(z.von)}</span>` : '') : '<span class="klein">offen</span>'}</td><td>${esc(fristText({ art: z.frist, tage: z.tage }))}</td></tr>`).join('')}</tbody></table>
+      ${g.mehr ? `<p class="klein" style="margin-top:8px">Und ${g.mehr} weitere. Die vollständige Liste liefert der Export für Excel.</p>` : ''}</section>`;
     $('#b-inhalt').innerHTML = `<h3 style="margin-top:18px;font-size:20px">${esc(name)}</h3>
-      <div class="zahlen"><div><b>${r.neu}</b>neu gemeldet</div><div><b>${r.erledigt}</b>erledigt</div><div><b>${r.median === null ? '–' : String(r.median).replace('.', ',')}</b>Tage bis zur Erledigung (Median)</div>
-      <div><b>${r.rundgaenge}</b>Rundgänge, dabei ${r.maengel === 1 ? '1 Mangel' : r.maengel + ' Mängel'}</div><div><b>${r.offen}</b>heute offen</div><div><b>${r.ueberfaellig}</b>heute überfällig</div></div>
+      <div class="zahlen"><div><b>${r.neu}</b>neu gemeldet</div><div><b>${r.erledigt}</b>erledigt</div><div><b>${r.puenktlich ?? 0}</b>fristgerecht erledigt</div><div class="${r.spaet ? 'warn' : ''}"><b>${r.spaet ?? 0}</b>verspätet erledigt</div>
+      <div><b>${r.median === null ? '–' : String(r.median).replace('.', ',')}</b>Tage bis zur Erledigung (Median)</div>
+      <div><b>${r.rundgaenge}</b>Rundgänge, dabei ${r.maengel === 1 ? '1 Mangel' : r.maengel + ' Mängel'}</div><div><b>${r.offen}</b>heute offen</div><div class="${r.ueberfaellig ? 'warn' : ''}"><b>${r.ueberfaellig}</b>heute überfällig</div></div>
+      ${pers.length ? `<h3 class="abschnitt" style="margin-bottom:4px">Gesamtauswertung nach Zuständigkeit</h3>
+        <div class="rollen"><table class="ausw zahl" id="b-gesamt"><thead><tr><th>Zuständig</th><th>Erledigt</th><th>Frist&shy;gerecht</th><th>Ver&shy;spätet</th><th>Offen</th><th>Über&shy;fällig</th></tr></thead>
+        <tbody>${pers.map(g => `<tr><td>${esc(g.name)}</td><td>${g.erledigt}</td><td>${g.puenktlich}</td><td>${rot(g.spaet)}</td><td>${g.offen}</td><td>${rot(g.ueberfaellig)}</td></tr>`).join('')}
+        <tr class="summe"><td>Gesamt</td><td>${sum('erledigt')}</td><td>${sum('puenktlich')}</td><td>${rot(sum('spaet'))}</td><td>${sum('offen')}</td><td>${rot(sum('ueberfaellig'))}</td></tr></tbody></table></div>
+        <p class="klein" style="margin-top:8px">Eine Frist hat nur, was einen Termin hat. Es zählt der Tag, nicht die Uhrzeit. „Offen“ und „Überfällig“ zeigen den Stand von heute.</p>` : ''}
       ${balken('Wo am meisten gemeldet wurde', r.orte)}${balken('Meldungen je Bereich', r.bereiche)}${balken('Erledigt von', r.wer)}
-      <p class="klein" style="margin-top:18px">Die Dauer zählt nur einmalige Aufgaben. Gelöschte Aufgaben fehlen im Bericht.</p><div class="reihe">${druckKnopf()}</div>`;
+      <p class="klein" style="margin-top:18px">Die Dauer zählt nur einmalige Aufgaben. Gelöschte Aufgaben fehlen in der Auswertung.</p>
+      ${pers.length ? `<h3 class="abschnitt" style="margin-bottom:0">Einzelaufstellungen</h3><p class="klein" style="margin-top:4px">Je zuständiger Person: im Monat erledigt und heute noch offen. Nicht fristgerecht Erledigtes und Überfälliges ist rot markiert.<span class="nichtdrucken"> Im Druck beginnt jede Person auf einer neuen Seite.</span></p>${pers.map(aufstellung).join('')}` : ''}
+      <div class="reihe">${druckKnopf()}</div>`;
   }).catch(e => { if ($('#b-inhalt')) $('#b-inhalt').innerHTML = `<p class="fehler" style="margin-top:14px">${esc(e.message)}</p>`; });
 }
 
@@ -209,9 +231,9 @@ function zeigeEinstellungen() {
     <label>Bereiche<small>Ein Bereich je Zeile, zum Beispiel Klinik, Labor oder Fuhrpark. Danach lässt sich die Liste filtern.</small><textarea id="es-bereiche" style="min-height:130px">${esc(es.bereiche.join('\n'))}</textarea></label>
     <label>Schnellmeldungen<small>Häufige Mängel, die sich beim Eintragen mit einem Tipp auswählen lassen. Eine je Zeile, höchstens ${MAX_SCHNELL}. Sie lassen sich auch direkt beim Eintragen bearbeiten.</small><textarea id="es-schnell" style="min-height:160px">${esc(es.schnell.join('\n'))}</textarea></label>
     <h3 style="margin-top:10px">Benachrichtigungen</h3>
-    <label>Hausmeister benachrichtigen<select id="es-neu"><option value="alle">Bei jeder neuen Meldung</option><option value="dringend">Nur bei dringenden Meldungen</option></select></label>
-    <label class="schalter"><input type="checkbox" id="es-morgens" ${es.morgens === false ? '' : 'checked'}>Morgenübersicht für den Hausmeister</label>
-    <p class="klein" style="margin-top:-10px">Montags bis freitags am Morgen, wenn heute etwas fällig, überfällig oder dringend ist.</p>
+    <label>Hausmeister benachrichtigen<small>Gilt für Meldungen ohne eigene Zuweisung. Wem eine Aufgabe zugewiesen wird, der erfährt es immer.</small><select id="es-neu"><option value="alle">Bei jeder neuen Meldung</option><option value="dringend">Nur bei dringenden Meldungen</option></select></label>
+    <label class="schalter"><input type="checkbox" id="es-morgens" ${es.morgens === false ? '' : 'checked'}>Morgenübersicht für alle, die Aufgaben erledigen</label>
+    <p class="klein" style="margin-top:-10px">Montags bis freitags am Morgen, wenn heute etwas fällig, überfällig oder dringend ist. Jeder bekommt nur die eigenen Aufgaben.</p>
     <label class="schalter"><input type="checkbox" id="es-mail" ${es.tagesmail === false ? '' : 'checked'}>Tägliche E-Mail an die Administratoren</label>
     <p class="klein" style="margin-top:-10px">Sie kommt morgens und nur dann, wenn Aufgaben seit mindestens drei Tagen überfällig sind oder eine Wartung ansteht.</p>
     <h3 style="margin-top:10px">QR-Codes und Etiketten</h3>
@@ -256,11 +278,11 @@ function exportTabelle(aufgaben) {
   const zeit = iso => iso ? stempel(iso).replace(' Uhr', '') : '', datum = t => t ? t.split('-').reverse().join('.') : '';
   // Semikolon als Trenner für das deutsche Excel; Texte, die wie eine Formel beginnen, bekommen ein Hochkomma davor
   const zelle = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const kopfzeile = ['Titel', 'Ort', 'Stockwerk', 'Bereich', 'Status', 'Dringend', 'Termin', 'Uhrzeit', 'Fahrt von', 'Fahrt nach', 'Wiederholung', 'Gemeldet von', 'Gemeldet am', 'Erledigt von', 'Erledigt am', 'Tage bis zur Erledigung', 'Notiz zur Erledigung', 'Rundgang: Mängel', 'Rückfragen', 'Anlage', 'Fremdfirma', 'Beschreibung'];
+  const kopfzeile = ['Titel', 'Ort', 'Stockwerk', 'Bereich', 'Status', 'Dringend', 'Termin', 'Uhrzeit', 'Fahrt von', 'Fahrt nach', 'Wiederholung', 'Zuständig', 'Gemeldet von', 'Gemeldet am', 'Erledigt von', 'Erledigt am', 'Fristgerecht', 'Tage bis zur Erledigung', 'Notiz zur Erledigung', 'Rundgang: Mängel', 'Rückfragen', 'Anlage', 'Fremdfirma', 'Beschreibung'];
   const zeilen = aufgaben.map(a => {
-    const zu = a.status === 'erledigt', rund = (a.punkte || []).length > 0;
-    return [a.titel, a.ort, etageVon(a), a.bereich, zu ? 'Erledigt' : zustandText(a) || 'Offen', a.dringend ? 'ja' : 'nein', datum(a.faellig), a.uhrzeit, a.fahrt?.von, a.fahrt?.nach, rhythmus(a.wiederholung), wer(a.erstelltVon), zeit(a.erstelltAm),
-      zu ? wer(a.erledigtVon) : '', zeit(a.erledigtAm), zu ? String(Math.round((Date.parse(a.erledigtAm) - Date.parse(a.erstelltAm)) / 864e4) / 10).replace('.', ',') : '', a.erledigtNotiz,
+    const zu = a.status === 'erledigt', rund = (a.punkte || []).length > 0, fr = frist_(a, zu ? ortsTag(a.erledigtAm) : '', heute());
+    return [a.titel, a.ort, etageVon(a), a.bereich, zu ? 'Erledigt' : zustandText(a) || 'Offen', a.dringend ? 'ja' : 'nein', datum(a.faellig), a.uhrzeit, a.fahrt?.von, a.fahrt?.nach, rhythmus(a.wiederholung), fuerName(a), wer(a.erstelltVon), zeit(a.erstelltAm),
+      zu ? wer(a.erledigtVon) : '', zeit(a.erledigtAm), fristText(fr, true), zu ? String(Math.round((Date.parse(a.erledigtAm) - Date.parse(a.erstelltAm)) / 864e4) / 10).replace('.', ',') : '', a.erledigtNotiz,
       rund && zu ? (a.ergebnis || []).filter(x => !x.ok).length : '', a.fragen || 0, stand.anlagen.find(x => x.id === a.anlageId)?.name, a.externName, a.beschreibung];
   });
   return [kopfzeile, ...zeilen].map(z => z.map(zelle).join(';')).join('\r\n') + '\r\n';

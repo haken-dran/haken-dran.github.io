@@ -1,5 +1,6 @@
 /* Demo-Speicher: Beispieldaten nur in diesem Browser. */
-var DEMO_NUTZER = [['admin', 'Andrea Admin'], ['hausmeister', 'Hans Hausmeister'], ['mitarbeiter', 'Mia Mitarbeiterin']];
+/* Rolle, Name, Kennung (sonst die Rolle), Beschriftung des Knopfs (sonst die Rolle) */
+var DEMO_NUTZER = [['admin', 'Andrea Admin'], ['hausmeister', 'Hans Hausmeister'], ['mitarbeiter', 'Mia Mitarbeiterin'], ['mitarbeiter', 'Britta Büro', 'buero', 'Ausführende']];
 var DEMO_PIN = '482913';
 function demoDb() {
   var K = 'hm-demo4', d;
@@ -10,7 +11,7 @@ function demoDb() {
   function plus(t) { return terminNr(heute(), 'tage', 1, t); }
   function neu() {
     d = { rev: 1, fotos: {}, Benutzer: [], Aufgaben: [], Rueckfragen: [], Sitzungen: [], Orte: [], Anlagen: [], Einstellungen: [], Links: [], Abos: [] };
-    DEMO_NUTZER.forEach(function (n) { d.Benutzer.push({ id: 'demo-' + n[0], name: n[1], rolle: n[0], aktiv: true, salz: '', pin: ':' + DEMO_PIN }); });
+    DEMO_NUTZER.forEach(function (n) { if (!n[2]) d.Benutzer.push({ id: 'demo-' + n[0], name: n[1], rolle: n[0], aktiv: true, salz: '', pin: ':' + DEMO_PIN }); });
     [['eingang', 'Haupteingang', 'EG', 'Klinik'], ['empfang', 'Empfang', 'EG', 'Klinik'], ['flur2', 'Flur 2. OG', '2. OG', 'Klinik'],
       ['kueche1', 'Teeküche 1. OG', '1. OG', 'Klinik'], ['gips', 'Gipsraum Labor', 'UG', 'Labor'], ['hof', 'Hof', 'Außenbereich', 'Außenanlagen'],
       ['garage', 'Tiefgarage', 'Tiefgarage', 'Fuhrpark']].forEach(function (o) { d.Orte.push({ id: 'ort-' + o[0], name: o[1], etage: o[2], bereich: o[3] }); });
@@ -32,7 +33,7 @@ function demoDb() {
     a(5, 'Türschließer nachstellen', 'Personaleingang', 'Die Tür fällt zu schnell zu.', null, 'mitarbeiter', null, false, 90, 0, { zustand: 'wartet', zustandText: 'Ersatzteil bestellt' });
     a(6, 'Wasserhahn tropft', 'kueche1', '', -3, 'mitarbeiter', null, false, 130, 70, { erledigtNotiz: 'Dichtung getauscht.' });
     a(7, 'Reifenwechsel Praxisfahrzeuge', 'garage', 'Winterreifen liegen im Lager.', 9, 'admin', null, false, 30);
-    fahrtBeispiel();
+    fahrtBeispiel(); bueroBeispiel();
     d.Rueckfragen.push({ id: 'frage-0001', aufgabe: 'aufgabe-3', von: 'demo-hausmeister', am: new Date(Date.now() - 5 * 36e5).toISOString(), text: 'Kann der Stuhl auch weg?' });
     d.Anlagen.push({ id: 'anlage-1', name: 'Aufzug', ort: 'Treppenhaus', firma: 'Beispiel Aufzüge GmbH', telefon: '06157 555-0100', intervall: 12, naechste: plus(20), letzte: '', notiz: 'Notruf steht im Aufzug.' },
       { id: 'anlage-2', name: 'Heizung', ort: 'Keller', firma: 'Muster Heizungsbau', telefon: '06157 555-0134', intervall: 12, naechste: plus(-5), letzte: '', notiz: '' },
@@ -46,8 +47,22 @@ function demoDb() {
       fahrt: { gast: 'Martin Mustermann', von: 'Musterstraße 123, Frankfurt', nach: 'Klinik', tel: '069 555-0142' } });
     d.mitFahrt = 1;
   }
+  /* Eine Ausführende aus dem Büro mit zwei zugewiesenen Aufgaben, eine davon verspätet erledigt */
+  function bueroBeispiel() {
+    function vor(std) { return new Date(Date.now() - std * 36e5).toISOString(); }
+    function b(nr, titel, text, tage, fertigVorStd) {
+      var f = plus(tage);
+      d.Aufgaben.push({ id: 'aufgabe-buero' + nr, titel: titel, ort: '', ortId: '', bereich: '', beschreibung: text, faellig: f, uhrzeit: '', serienstart: f, fuer: 'demo-buero',
+        erstelltVon: 'demo-admin', erstelltAm: vor(100), geaendertAm: vor(100), wiederholung: null, dringend: false, fotos: [], art: '', punkte: [], folge: '',
+        status: fertigVorStd ? 'erledigt' : 'offen', erledigtVon: fertigVorStd ? 'demo-buero' : '', erledigtAm: fertigVorStd ? vor(fertigVorStd) : '' });
+    }
+    d.Benutzer.push({ id: 'demo-buero', name: 'Britta Büro', rolle: 'mitarbeiter', ausfuehrend: true, aktiv: true, salz: '', pin: ':' + DEMO_PIN });
+    b(1, 'Druckerpapier und Toner besorgen', 'Zwei Kartons A4, Toner für den Drucker am Empfang.', 1);
+    b(2, 'Blumen für den Empfang abholen', 'Bestellt beim Blumenladen um die Ecke.', -3, 30);
+    d.mitBuero = 1;
+  }
   if (!d || !d.Benutzer || !d.Orte) neu();
-  else if (!d.mitFahrt) { fahrtBeispiel(); sichern(); }
+  else { if (!d.mitFahrt) fahrtBeispiel(); if (!d.mitBuero) bueroBeispiel(); sichern(); }
   function sichern() { try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) {} }
   function stelle(n, id) { return d[n].map(function (o) { return o.id; }).indexOf(id); }
   return {
