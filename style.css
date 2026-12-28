@@ -15,9 +15,9 @@ input:not([type=checkbox]),textarea,select{width:100%;min-height:44px;padding:9p
 textarea{min-height:92px;resize:vertical}
 
 #kopf{background:linear-gradient(120deg,#153f80,var(--blau) 55%,#2a66bd);color:#fff;flex:none;padding:calc(16px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) 16px max(20px,env(safe-area-inset-left,0px))}
-.innen{display:flex;justify-content:space-between;align-items:center;gap:16px}
-h1{font-size:32px;line-height:1.05;letter-spacing:-.02em}#lage{margin-top:4px}.titel{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}#fassung{font-size:13px;white-space:nowrap;color:#dbe6f7}
-.leise{background:#ffffff26;color:#fff;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.innen{display:flex;justify-content:space-between;align-items:stretch;gap:16px}.innen>div{min-width:0}.innen>.rand{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:6px;max-width:45%;flex:none}
+h1{font-size:32px;line-height:1.05;letter-spacing:-.02em}#lage{margin-top:4px}.titel{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}#fassung{font-size:13px;white-space:nowrap;color:#dbe6f7;line-height:1.2;margin-top:auto;padding-bottom:2px}
+.leise{background:#ffffff26;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #update{background:var(--eigen);padding:8px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;font-size:15px}#update button{min-height:40px}
 #info h2{font-size:22px;margin-bottom:14px}#info ol{margin:6px 0 14px;padding-left:22px}#info summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--link)}#info .reihe{justify-content:flex-end;margin-top:8px}
 #hinweis{background:var(--warn);padding:8px 20px;font-size:15px}
@@ -116,7 +116,7 @@ dialog{border:0;border-radius:12px;padding:24px;max-width:min(420px,calc(100% - 
 @media print{html{zoom:1!important}.zettel{grid-template-columns:repeat(2,1fr);gap:4mm;margin:0}html,body{height:auto;display:block;background:#fff}#kopf,#links,#hinweis,#update,#meldung,.oben,.nichtdrucken,#frageform{display:none!important}#arbeit{display:block!important}#blatt{position:static!important;display:block!important;overflow:visible!important;padding:0!important}}
 /* Schmale Ansicht mit einer Spalte. Die Klasse setzt anzeige.js, weil die Breite des Fensters allein nicht immer stimmt. */
 html:not(.schmal) .nurklein{display:none}
-.schmal h1{font-size:25px}.schmal .titel{width:min-content}.schmal .innen>div{flex:none;max-width:60%}.schmal .innen>a{min-width:0}.schmal .leise{max-width:50%;display:block;line-height:26px}
+.schmal h1{font-size:25px}.schmal .titel{width:min-content}.schmal .innen>div{flex:none;max-width:76%}.schmal .innen>.rand{flex:0 1 auto;max-width:50%}.schmal .leise{display:block;line-height:26px}
 .schmal #arbeit{display:block;overflow-y:auto}.schmal #links{border:0;overflow:visible;padding:14px 16px 110px}
 .schmal #blatt{position:fixed;inset:0;z-index:5;padding:calc(12px + env(safe-area-inset-top,0px)) 18px calc(32px + env(safe-area-inset-bottom,0px));display:none}
 .schmal .offen #blatt{display:block}
