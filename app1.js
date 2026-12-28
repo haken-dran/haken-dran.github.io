@@ -20,6 +20,7 @@ let filter = lager.hole('filter', ''), bereich = lager.hole('bereich', ''), pers
 // Lädt ein Gerät noch die Seite einer älteren Fassung (zum Beispiel aus dem Zwischenspeicher), fehlen ihr diese beiden Bedienelemente
 if (!document.querySelector('[data-filter=meine]')) document.querySelector('[data-filter=offen]')?.insertAdjacentHTML('beforebegin', '<button type="button" data-filter="meine" hidden>Meine</button>');
 if (!document.querySelector('#personwahl')) document.querySelector('#bereichwahl')?.insertAdjacentHTML('afterend', '<select id="personwahl" aria-label="Nach zuständiger Person filtern" hidden></select>');
+if (document.querySelector('#kopf h1')) document.querySelector('#kopf h1').textContent = lager.hole('appname', '') || 'Hausmeister'; // Name der App schon vor der Anmeldung
 let archiv = [], archivFragen = [], archivWeiter = true;
 let formular = null, vorgabe = null, entwuerfe = {}, sicht = '', letztesBlatt = '', netzOk = true, ortInArbeit = '';
 let schlange = [];
@@ -56,7 +57,7 @@ async function api(aktion, daten = {}, sekunden) {
   if (!r.ok) {
     if (r.code === 'ANMELDEN') abgemeldet(r.fehler);
     if (r.code === 'PIN_NEU') zeigePinPflicht();
-    throw new Error(r.fehler);
+    throw Object.assign(new Error(r.fehler), { code: r.code });
   }
   if (r.stand && token === req.token) uebernimm(r.stand);
   return r;
@@ -190,7 +191,7 @@ function kalenderDatei(a) {
   }
   const text = v => String(v || '').replace(/\\/g, '\\\\').replace(/([;,])/g, '\\$1').replace(/\r?\n/g, '\\n'), fahrt = a.art === 'fahrt';
   const titel = fahrt ? 'Fahrdienst: Abholung' : a.titel, ort = fahrt ? a.fahrt?.von : a.ort;
-  const mehr = fahrt ? (a.fahrt?.nach ? 'Ziel: ' + a.fahrt.nach + '. ' : '') + 'Weitere Angaben stehen in der Hausmeister-App.' : a.beschreibung;
+  const mehr = fahrt ? (a.fahrt?.nach ? 'Ziel: ' + a.fahrt.nach + '. ' : '') + `Weitere Angaben stehen in der App „${appName()}“.` : a.beschreibung;
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hausmeister-App//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + a.id + '@hausmeister-app', 'DTSTAMP:' + utc(new Date()),
     'DTSTART:' + utc(new Date(t)), 'DTEND:' + utc(new Date(t + 36e5)), 'SUMMARY:' + text(titel), ort ? 'LOCATION:' + text(ort) : '', mehr ? 'DESCRIPTION:' + text(mehr) : '',
     'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(titel), 'TRIGGER:-PT60M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n') + '\r\n';
@@ -203,7 +204,22 @@ const etageVon = a => ortVon(a)?.etage || '';
 const zustandText = a => a.zustand === 'arbeit' ? 'In Arbeit' : a.zustand === 'wartet' ? 'Wartet' + (a.zustandText ? ': ' + a.zustandText : '') : a.zustand === 'extern' ? 'Firma meldet fertig' : '';
 const fragenZu = id => stand.nachrichten.concat(archivFragen).filter(n => n.aufgabe === id).sort((a, b) => a.am < b.am ? -1 : 1);
 /* Zuständig ist, wem die Aufgabe zugewiesen wurde. Ohne Zuweisung ist es der Hausmeister. */
-const zustaendig = a => a.fuer ? a.fuer === stand.ich.id : stand.ich.rolle === 'hausmeister';
+const zustSelbst = (a, w) => a.fuer ? a.fuer === w.id : w.rolle === 'hausmeister';
+const abwesend = (b, t) => !!b?.abwBis && b.abwBis >= (t || heute()) && (!b.abwVon || b.abwVon <= (t || heute()));
+/* Wen ich heute vertrete: Für deren Aufgaben bin ich in dieser Zeit mit zuständig. */
+const vertritt = () => stand.benutzer.filter(b => b.aktiv && b.id !== stand.ich.id && b.vertretung === stand.ich.id && abwesend(b));
+const zustaendig = a => zustSelbst(a, stand.ich) || vertritt().some(x => zustSelbst(a, x));
+/* Hinweis beim Zuweisen: Ist die Person (oder der Hausmeister) heute oder am Termin abwesend? */
+function abwHinweis(fuer, datum) {
+  const d = t => t.split('-').reverse().join('.'), wen = fuer ? stand.benutzer.filter(b => b.id === fuer) : stand.benutzer.filter(b => b.aktiv && b.rolle === 'hausmeister');
+  const weg = wen.filter(b => abwesend(b) || (datum && abwesend(b, datum)));
+  if (!weg.length || weg.length < wen.length) return ''; // solange ein Hausmeister da ist, ist jemand zuständig
+  return weg.map(b => `${b.name} ist ${b.abwVon && b.abwVon > heute() ? 'vom ' + d(b.abwVon) + ' ' : ''}bis ${d(b.abwBis)} abwesend. ` +
+    (b.vertretung && stand.benutzer.some(v => v.id === b.vertretung && v.aktiv) ? `Vertretung: ${wer(b.vertretung)}, in dieser Zeit mit zuständig.` : 'Eine Vertretung ist nicht eingetragen.')).join(' ');
+}
+const appName = () => stand?.einstellungen?.appName || lager.hole('appname', '') || 'Hausmeister';
+const appLabel = () => appName() === 'Hausmeister' ? 'Hausmeister-App' : appName(); // auf Zetteln und in Kalendereinträgen
+const gesehenFrage = {};
 const darf = a => stand.ich.rolle === 'admin' || zustaendig(a); // Status setzen, rückfragen, erledigt melden
 const fuerName = a => a.fuer ? wer(a.fuer) : 'Hausmeister';
 /* Wem sich Aufgaben zuweisen lassen. Der Hausmeister steht als „Hausmeister“ in der Auswahl, mit Namen nur, wenn es mehrere gibt. */
@@ -211,7 +227,7 @@ function leute(auch) {
   const mehrere = stand.benutzer.filter(b => b.aktiv && b.rolle === 'hausmeister').length > 1;
   return stand.benutzer.filter(b => (b.aktiv && b.ausfuehrend && (b.rolle !== 'hausmeister' || mehrere)) || (auch && b.id === auch)).sort((x, y) => x.name.localeCompare(y.name, 'de'));
 }
-const fuerWahl = wert => `<option value="">Hausmeister</option>` + leute(wert).map(b => `<option value="${esc(b.id)}"${b.id === wert ? ' selected' : ''}>${esc(b.name)}</option>`).join('');
+const fuerWahl = wert => `<option value="">Hausmeister</option>` + leute(wert).map(b => `<option value="${esc(b.id)}"${b.id === wert ? ' selected' : ''}>${esc(b.name)}${abwesend(b) ? ' (abwesend)' : ''}</option>`).join('');
 const darfFragen = a => darf(a) && a.erstelltVon !== stand.ich.id;
 const darfSchreiben = a => darf(a) || (a.erstelltVon === stand.ich.id && fragenZu(a.id).length > 0);
 function neueFragen(a) {
@@ -247,6 +263,30 @@ function frage(text, ja, harmlos) {
 $('#frage').addEventListener('click', e => { if (e.target.value) $('#frage').close(e.target.value); });
 $('#grossbild button').onclick = () => $('#grossbild').close();
 $('#info button').onclick = () => $('#info').close();
+/* Fragt die eigene PIN in einem Fenster ab. Ergebnis: die PIN oder null bei Abbruch. */
+function fragePin(hinweis) {
+  let d = $('#pinfrage');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'pinfrage';
+    d.innerHTML = '<form method="dialog" style="gap:12px"><h3>Bitte Deine PIN eingeben</h3><p class="klein">Diese Änderung schafft oder ändert einen Administrator-Zugang. Zur Sicherheit fragt die App dafür noch einmal nach Deiner PIN.</p>' +
+      '<p class="fehler" role="alert"></p><input type="password" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Deine PIN" required>' +
+      '<div class="reihe" style="justify-content:flex-end;margin:0"><button type="button" class="zweit" value="nein">Abbrechen</button><button class="knopf" value="ja">Bestätigen</button></div></form>';
+    document.body.append(d);
+    $('[value=nein]', d).onclick = () => d.close('nein');
+  }
+  const feld = $('input', d); feld.value = ''; $('.fehler', d).textContent = hinweis || ''; d.returnValue = 'nein'; d.showModal(); feld.focus();
+  return new Promise(f => d.addEventListener('close', () => f(d.returnValue === 'ja' && feld.value ? feld.value : null), { once: true }));
+}
+/* Aufruf, für den der Server die eigene PIN verlangen kann: Dann fragt die App nach und wiederholt ihn. */
+async function apiMitPin(aktion, daten, sekunden) {
+  let eigenePin, hinweis = '';
+  for (;;) {
+    try { return await api(aktion, { ...daten, eigenePin }, sekunden); }
+    catch (e) { if (e.code !== 'PIN') throw e; hinweis = eigenePin === undefined ? '' : e.message; }
+    eigenePin = await fragePin(hinweis);
+    if (eigenePin === null) throw new Error('Abgebrochen. Es wurde nichts geändert.');
+  }
+}
 async function mitKnopf(knopf, fn) {
   if (knopf?.disabled) return;
   if (knopf) knopf.disabled = true;
@@ -453,6 +493,10 @@ function zeichne() {
   $('#anmeldung').hidden = $('#extern').hidden = true; $('#anmeldung').innerHTML = '';
   $('#arbeit').hidden = $('#kontoknopf').hidden = false;
   $('#kontoknopf').textContent = stand.ich.name;
+  // Name der App: im Kopf, beim nächsten Start schon vor der Anmeldung und für die Push-Nachricht
+  const name = appName();
+  if (lager.hole('appname', '') !== name) { lager.setze('appname', name); try { caches.open('hm-einstellung').then(c => c.put('appname', new Response(name))).catch(() => {}); } catch {} }
+  if ($('#kopf h1')) $('#kopf h1').textContent = name;
   zeichneListe(); zeichneBlatt();
 }
 function zeichneListe() {
@@ -479,7 +523,7 @@ function zeichneListe() {
   const mitNeuen = stand.aufgaben.filter(a => neueFragen(a)), u = $('#ungelesen');
   if (!mitNeuen.length) nurUngelesen = false;
   u.hidden = !mitNeuen.length;
-  document.title = (mitNeuen.length ? `(${mitNeuen.length}) ` : '') + 'Hausmeister-Aufgaben';
+  document.title = (mitNeuen.length ? `(${mitNeuen.length}) ` : '') + (appName() === 'Hausmeister' ? 'Hausmeister-Aufgaben' : appName());
   delete u.dataset.id;
   if (nurUngelesen) u.textContent = 'Wieder alle Aufgaben anzeigen';
   else if (mitNeuen.length === 1) {
@@ -528,7 +572,7 @@ function zeichneListe() {
 }
 function zeile(a) {
   const neu = neueFragen(a), zu = a.status === 'erledigt', n = fragenZu(a.id).length, rund = (a.punkte || []).length, zs = zu ? '' : zustandText(a);
-  const infos = [a.ort, strecke(a), zu ? '' : termin(a), rhythmus(a.wiederholung), rund ? `Rundgang mit ${rund} Punkten` : '',
+  const infos = [a.ort, strecke(a), zu ? '' : termin(a), rhythmus(a.wiederholung), rund ? `Rundgang mit ${rund} Punkten` : '', (a.teile || []).length ? `${a.teile.filter(x => x.ok).length} von ${a.teile.length} Teilaufgaben` : '',
     a.fotos.length ? (a.fotos.length === 1 ? '1 Foto' : a.fotos.length + ' Fotos') : '', n ? (n === 1 ? '1 Rückfrage' : n + ' Rückfragen') : ''].filter(Boolean);
   const bild = vorschauFoto(a), fragen = !zu && darfFragen(a) ? `<button type="button" class="zweit fragen" data-fragen="${esc(a.id)}" aria-label="Rückfrage zu ${esc(a.titel)}">Rückfrage</button>` : '';
   const marken = (a.dringend && !zu ? '<span class="marke">Dringend</span> ' : '') + (a.art === 'fahrt' ? '<span class="marke ruhig">Fahrdienst</span> ' : '') + (zs ? `<span class="marke ruhig">${esc(zs)}</span> ` : '') + (a.vorgemerkt ? '<span class="marke ruhig">Wird noch gesendet</span> ' : '') +
@@ -565,7 +609,8 @@ function raeumeAuf(id) {
   Object.keys(merk).forEach(k => { if (k.endsWith('-' + id)) delete merk[k]; });
 }
 const erledige = (id, knopf) => mitKnopf(knopf, async () => {
-  const a = finde(id), daten = { id }, ab = abschluss[id];
+  const a = finde(id), daten = { id }, ab = abschluss[id], teilOffen = (a.teile || []).filter(x => !x.ok).length;
+  if (teilOffen && !await frage(`Noch ${teilOffen === 1 ? '1 Teilaufgabe' : teilOffen + ' Teilaufgaben'} offen. Trotzdem als erledigt melden?`, 'Erledigt melden', true)) return;
   if ((a.punkte || []).length) daten.ergebnis = (pruefung[id] || []).map((x, i) => ({ ok: x.ok, notiz: merk[`p${i}-${id}`] || '' }));
   else if (ab?.auf) { daten.notiz = merk['notiz-' + id] || ''; daten.fotos = ab.fotos; }
   try { await api('erledigen', daten, 90); }
@@ -628,6 +673,15 @@ function zeigeAufgabe(a, neu) {
   const linkAktiv = !!a.externBis && a.externBis > new Date().toISOString();
   // Weitergeben kann, wer zuständig ist, wer die Aufgabe eingetragen hat oder ein Administrator
   const weiter = !zu && !a.vorgemerkt && (darf(a) || a.erstelltVon === ich.id) && leute(a.fuer).length > 0;
+  // Gesehen: Öffnet die zuständige Person die Aufgabe, erfährt es der Auftraggeber. Ein Versuch je Aufgabe und Sitzung.
+  if (!zu && !a.gesehenAm && !a.vorgemerkt && a.erstelltVon !== ich.id && zustaendig(a) && !gesehenFrage[id] && !document.hidden) {
+    gesehenFrage[id] = 1; api('gesehen', { id }).catch(() => {});
+  }
+  const gesehen = zu || zustaendig(a) ? '' : `<span class="klein" id="a-gesehen" style="display:block">${a.gesehenAm ? 'Gesehen ' + esc(stempel(a.gesehenAm)) + (a.gesehenVon && a.gesehenVon !== a.fuer ? ', ' + esc(wer(a.gesehenVon)) : '') : 'Noch nicht geöffnet'}</span>`;
+  const teile = a.teile || [], teilFertig = teile.filter(x => x.ok).length;
+  const teilListe = !teile.length ? '' : `<section class="block" id="a-teile"><h3>Teilaufgaben <span class="klein" style="font-weight:400">${teilFertig} von ${teile.length} erledigt</span></h3><ul class="teile">${teile.map((x, i) =>
+    !zu && darf(a) && !a.vorgemerkt ? `<li><label class="schalter"><input type="checkbox" data-teil="${i}" ${x.ok ? 'checked' : ''}><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span></label></li>`
+      : `<li class="${x.ok ? 'ok' : ''}"><span class="zeichen">${x.ok ? HAKEN : ''}</span><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span></li>`).join('')}</ul></section>`;
   let tun = '';
   if (!zu && darf(a)) {
     if (punkte.length) {
@@ -667,13 +721,13 @@ function zeigeAufgabe(a, neu) {
     ${zu ? `<div class="erledigt"><strong>Erledigt</strong><br>${esc(stempel(a.erledigtAm))}<br>von ${esc(wer(a.erledigtVon))}${a.vorgemerkt ? '<p class="klein" style="margin-top:8px">Noch nicht übertragen. Die Meldung wird gesendet, sobald wieder Netz da ist.</p>' : ''}${a.erledigtNotiz ? `<p class="vor" style="margin-top:8px">${esc(a.erledigtNotiz)}</p>` : ''}</div>${bilder(a.erledigtFotos, 'Foto der Erledigung')}` : ''}
     ${zu && punkte.length ? `<ol class="punkte fertig">${punkte.map((t, i) => `<li><span>${esc(t)}</span><strong class="${erg[i]?.ok ? 'gut' : 'schlecht'}">${erg[i]?.ok ? 'In Ordnung' : 'Mangel'}</strong>${erg[i]?.notiz ? `<span class="klein">${esc(erg[i].notiz)}</span>` : ''}</li>`).join('')}</ol>` : ''}
     ${a.externAm ? `<div class="erledigt fremd"><strong>${esc(a.externName)} meldet: fertig</strong><br>${esc(stempel(a.externAm))}${a.externNotiz ? `<p class="vor" style="margin-top:8px">${esc(a.externNotiz)}</p>` : ''}</div>${bilder(a.externFotos, 'Foto der Firma')}` : ''}
-    ${fahrt}${a.beschreibung ? `<p class="vor block">${esc(a.beschreibung)}</p>` : ''}${bilder(a.fotos, 'Foto')}
+    ${fahrt}${a.beschreibung ? `<p class="vor block">${esc(a.beschreibung)}</p>` : ''}${teilListe}${bilder(a.fotos, 'Foto')}
     <dl>${a.ort ? `<dt>Ort</dt><dd>${esc(a.ort)}${ort && ort.etage !== a.ort ? `, ${esc(ort.etage)}` : ''}</dd>` : ''}${a.bereich ? `<dt>Bereich</dt><dd>${esc(a.bereich)}</dd>` : ''}
     <dt>Termin</dt><dd>${esc(zu && a.faellig ? tag(a.faellig) + (a.uhrzeit ? ', ' + a.uhrzeit + ' Uhr' : '') : termin(a))}${!zu && a.uhrzeit ? ' <button type="button" class="linkknopf" data-tun="kalender" style="min-height:0;margin-left:6px">In den Kalender eintragen</button>' : ''}</dd>${a.wiederholung ? `<dt>Wiederholung</dt><dd>${esc(rhythmus(a.wiederholung))}</dd>` : ''}
     ${anlage ? `<dt>Anlage</dt><dd>${intern() ? `<a href="#anlage-${esc(anlage.id)}">${esc(anlage.name)}</a>` : esc(anlage.name)}</dd>` : ''}
-    <dt>Zuständig</dt><dd><span id="a-fuer">${esc(fuerName(a))}</span>${weiter && !merk['wg-' + id] ? ' <button type="button" class="linkknopf" data-tun="weiter" style="min-height:0;margin-left:6px">Weitergeben</button>' : ''}</dd>
+    <dt>Zuständig</dt><dd><span id="a-fuer">${esc(fuerName(a))}</span>${weiter && !merk['wg-' + id] ? ' <button type="button" class="linkknopf" data-tun="weiter" style="min-height:0;margin-left:6px">Weitergeben</button>' : ''}${gesehen}${!zu && abwHinweis(a.fuer || '', a.faellig) ? `<span class="klein" id="a-abw" style="display:block">${esc(abwHinweis(a.fuer || '', a.faellig))}</span>` : ''}</dd>
     <dt>Erstellt von</dt><dd>${esc(wer(a.erstelltVon))}, ${esc(stempel(a.erstelltAm))}</dd></dl>
-    ${weiter && merk['wg-' + id] ? `<form id="weiterform" class="reihe" style="margin-top:10px"><select id="wg-wahl" aria-label="Weitergeben an" style="flex:1 1 180px;width:auto">${fuerWahl(a.fuer || '')}</select><button class="knopf">Übergeben</button><button type="button" class="zweit" data-tun="weiterab">Abbrechen</button></form>` : ''}
+    ${weiter && merk['wg-' + id] ? `<form id="weiterform" class="reihe" style="margin-top:10px"><select id="wg-wahl" aria-label="Weitergeben an" style="flex:1 1 180px;width:auto">${fuerWahl(a.fuer || '')}</select><button class="knopf">Übergeben</button><button type="button" class="zweit" data-tun="weiterab">Abbrechen</button><p class="klein" id="wg-hinweis" style="flex:1 1 100%"></p></form>` : ''}
     ${tun}
     <div class="reihe nichtdrucken">${zu && !a.vorgemerkt && (ich.rolle === 'admin' || a.erledigtVon === ich.id) ? '<button type="button" class="zweit" data-tun="oeffnen">Wieder öffnen</button>' : ''}
     ${!zu && eigen ? `<a class="knopf zweit" href="#bearbeiten-${esc(id)}">Bearbeiten</a>` : ''}
@@ -719,6 +773,12 @@ function zeigeAufgabe(a, neu) {
     zeigeMini($('#e-fotos'), abschluss[id].fotos);
     $('#e-datei').onchange = async e => { await nimmFotos(e.target, abschluss[id].fotos, 2); malen(); };
   }
+  if ($('#wg-wahl')) { const h = () => $('#wg-hinweis').textContent = abwHinweis($('#wg-wahl').value, a.faellig); $('#wg-wahl').onchange = h; h(); }
+  b.querySelectorAll('[data-teil]').forEach(k => k.onchange = async () => {
+    const nr = +k.dataset.teil; k.disabled = true;
+    try { await api('teil', { id, nr, text: teile[nr].t, ok: k.checked }); }
+    catch (x) { melde(x.netz ? 'Kein Netz. Teilaufgaben lassen sich nur mit Verbindung abhaken.' : x.message); malen(); }
+  });
   if ($('#weiterform')) $('#weiterform').onsubmit = e => {
     e.preventDefault(); const fuer = $('#wg-wahl').value, name = fuer ? wer(fuer) : 'den Hausmeister';
     mitKnopf(e.submitter, async () => {

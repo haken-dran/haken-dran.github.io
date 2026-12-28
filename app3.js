@@ -230,10 +230,13 @@ function zeigeEinstellungen() {
   $('#blatt').innerHTML = kopf('Einstellungen', 'konto') + `<form id="einstform">
     <label>Bereiche<small>Ein Bereich je Zeile, zum Beispiel Klinik, Labor oder Fuhrpark. Danach lässt sich die Liste filtern.</small><textarea id="es-bereiche" style="min-height:130px">${esc(es.bereiche.join('\n'))}</textarea></label>
     <label>Schnellmeldungen<small>Häufige Mängel, die sich beim Eintragen mit einem Tipp auswählen lassen. Eine je Zeile, höchstens ${MAX_SCHNELL}. Sie lassen sich auch direkt beim Eintragen bearbeiten.</small><textarea id="es-schnell" style="min-height:160px">${esc(es.schnell.join('\n'))}</textarea></label>
+    <label>Name der App<small>Steht oben im Kopf, auf den Zugangszetteln und in den Nachrichten.</small><input id="es-name" maxlength="30" value="${esc(es.appName || 'Hausmeister')}"></label>
     <h3 style="margin-top:10px">Benachrichtigungen</h3>
     <label>Hausmeister benachrichtigen<small>Gilt für Meldungen ohne eigene Zuweisung. Wem eine Aufgabe zugewiesen wird, der erfährt es immer.</small><select id="es-neu"><option value="alle">Bei jeder neuen Meldung</option><option value="dringend">Nur bei dringenden Meldungen</option></select></label>
     <label class="schalter"><input type="checkbox" id="es-morgens" ${es.morgens === false ? '' : 'checked'}>Morgenübersicht für alle, die Aufgaben erledigen</label>
     <p class="klein" style="margin-top:-10px">Montags bis freitags am Morgen, wenn heute etwas fällig, überfällig oder dringend ist. Jeder bekommt nur die eigenen Aufgaben.</p>
+    <label class="schalter"><input type="checkbox" id="es-erinnern" ${es.erinnern === false ? '' : 'checked'}>An Fristen erinnern</label>
+    <p class="klein" style="margin-top:-10px">Die Morgenübersicht nennt, was am nächsten Tag fällig wird. Wird eine Aufgabe überfällig, erfährt es einmal, wer sie eingetragen hat.</p>
     <label class="schalter"><input type="checkbox" id="es-mail" ${es.tagesmail === false ? '' : 'checked'}>Tägliche E-Mail an die Administratoren</label>
     <p class="klein" style="margin-top:-10px">Sie kommt morgens und nur dann, wenn Aufgaben seit mindestens drei Tagen überfällig sind oder eine Wartung ansteht.</p>
     <h3 style="margin-top:10px">QR-Codes und Etiketten</h3>
@@ -249,7 +252,7 @@ function zeigeEinstellungen() {
     e.preventDefault(); const k = e.submitter, f = $('#einstform .fehler'); f.textContent = ''; k.disabled = true;
     try {
       await api('einstellungenSpeichern', { bereiche: $('#es-bereiche').value.split('\n'), schnell: $('#es-schnell').value.split('\n'), tagesmail: $('#es-mail').checked,
-        morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value });
+        morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value, erinnern: $('#es-erinnern').checked, appName: $('#es-name').value });
       melde('Einstellungen gespeichert.'); zeigeEinstellungen();
     } catch (x) { f.textContent = x.message; k.disabled = false; }
   };

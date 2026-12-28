@@ -159,10 +159,11 @@ function zeigeFormular(art, zielId) {
       <label>Bringen nach<input id="f-nach" maxlength="160" autocomplete="off" value="${esc(a?.art === 'fahrt' ? ft.nach : 'Klinik')}"></label>
       <label>Telefon für Rückfragen unterwegs<input id="f-tel" type="tel" maxlength="40" autocomplete="off" value="${esc(ft.tel)}"></label>
       <p class="klein">Einen Fahrdienst sieht nur, wer dafür zuständig ist, dazu die Administratoren und wer ihn eingetragen hat. In E-Mails steht nur der Termin.</p></div>` : ''}
-    ${!stoer && leute(a?.fuer).length ? `<label>Zuständig<small>Wer soll es erledigen?</small><select id="f-fuer">${fuerWahl(a?.fuer || '')}</select></label>` : ''}
+    ${!stoer && leute(a?.fuer).length ? `<label>Zuständig<small>Wer soll es erledigen?</small><select id="f-fuer">${fuerWahl(a?.fuer || '')}</select><small id="f-abwhinweis" aria-live="polite" style="color:var(--warntext)"></small></label>` : ''}
     <label id="f-ortfeld">Ort<input id="f-ort" maxlength="120" list="orte" value="${esc(a?.ort ?? qrOrt?.name ?? stoer?.ort ?? v.ort)}"><datalist id="orte">${orte.map(o => `<option value="${esc(o)}">`).join('')}</datalist><small id="f-orthinweis" aria-live="polite"></small></label>
     ${bereiche.length ? `<label>Bereich<select id="f-bereich"><option value="">Kein Bereich</option>${bereiche.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>` : ''}
     <label>Beschreibung<textarea id="f-text" maxlength="2000">${esc(a?.beschreibung)}</textarea></label>
+    ${stoer ? '' : `<label id="f-teilfeld">Teilaufgaben (optional)<small>Eine je Zeile, zum einzelnen Abhaken. Zum Beispiel eine Einkaufsliste.</small><textarea id="f-teile" maxlength="4000" style="min-height:76px">${esc((a?.teile || []).map(x => x.t).join('\n'))}</textarea></label>`}
     ${Sprache && ALS_APP ? '<button type="button" class="zweit" id="f-mic" style="justify-self:start;margin-top:-8px">Diktieren</button>' : ''}
     <div class="feld"><span>Fotos</span><div class="fotos" id="f-fotos"></div>
       <div class="reihe" style="margin-top:4px"><button type="button" class="zweit" id="nurhandy">Foto aufnehmen</button><button type="button" class="zweit" id="f-waehlen">Bild auswählen</button></div>
@@ -198,7 +199,7 @@ function zeigeFormular(art, zielId) {
   };
   const fahrtAnsicht = () => {
     const fahrt = istFahrt(), aus = (sel, weg) => { const e = $(sel); if (e) e.hidden = weg; };
-    aus('#f-fahrtfeld', !fahrt); aus('#f-ortfeld', fahrt); aus('#f-rundwahl', fahrt);
+    aus('#f-fahrtfeld', !fahrt); aus('#f-ortfeld', fahrt); aus('#f-rundwahl', fahrt); aus('#f-teilfeld', fahrt || !!$('#f-rund')?.checked);
     if (fahrt && $('#f-rund')) { $('#f-rund').checked = false; $('#f-rundfeld').hidden = true; }
     zeichneSchnell();
     if ($('#f-von')) $('#f-von').required = fahrt;
@@ -208,7 +209,10 @@ function zeigeFormular(art, zielId) {
     if (!a && !$('#f-los').disabled) $('#f-los').textContent = fahrt ? 'Fahrdienst speichern' : 'Aufgabe speichern';
     serie(); terminHinweis();
   };
-  $('#f-wdh').onchange = serie; $('#f-datum').oninput = $('#f-zeit').oninput = () => { serie(); terminHinweis(); };
+  const abwAnsicht = () => { if ($('#f-abwhinweis')) $('#f-abwhinweis').textContent = abwHinweis($('#f-fuer').value, $('#f-datum').value); };
+  if ($('#f-fuer')) $('#f-fuer').onchange = abwAnsicht;
+  abwAnsicht();
+  $('#f-wdh').onchange = serie; $('#f-datum').oninput = $('#f-zeit').oninput = () => { serie(); terminHinweis(); abwAnsicht(); };
   if ($('#f-fahrt')) $('#f-fahrt').onchange = fahrtAnsicht;
   // Ort erkennen: Stockwerk und Bereich übernehmen, auf schon offene Meldungen hinweisen
   const ortHinweis = () => {
@@ -221,7 +225,7 @@ function zeigeFormular(art, zielId) {
   $('#f-ort').oninput = ortHinweis; ortHinweis();
   schnellModus = false; zeichneSchnell(); fahrtAnsicht();
   if ($('#f-rund')) {
-    const rund = () => $('#f-rundfeld').hidden = !$('#f-rund').checked;
+    const rund = () => { $('#f-rundfeld').hidden = !$('#f-rund').checked; if ($('#f-teilfeld')) $('#f-teilfeld').hidden = $('#f-rund').checked || istFahrt(); };
     $('#f-rund').onchange = rund; rund();
     $('#f-beispiel').onchange = e => {
       const n = e.target.value; e.target.value = '';
@@ -248,6 +252,7 @@ function zeigeFormular(art, zielId) {
       dringend: $('#f-dringend').checked, fotos: f.fotos, anlageId: f.anlageId, wartung: f.wartung, fuer: $('#f-fuer')?.value,
       fahrt: fahrt ? { gast: $('#f-gast').value, von: $('#f-von').value, nach: $('#f-nach').value, tel: $('#f-tel').value } : null,
       punkte: !fahrt && $('#f-rund')?.checked ? $('#f-punkte').value.split('\n') : [],
+      teile: !$('#f-teile') ? undefined : fahrt || $('#f-rund')?.checked ? [] : $('#f-teile').value.split('\n'),
       wiederholung: !x ? null : x === 'frei' ? { n: +$('#f-n').value, einheit: $('#f-einheit').value } : { n: 1, einheit: x } };
     try {
       await api('aufgabeSpeichern', { neu: f.neu, basis: f.basis, aufgabe }, 90);
@@ -294,6 +299,12 @@ function anzeigeHinweis() {
   return masse + `<p class="klein" style="margin-top:6px">Dein Browser zeigt auf diesem Display die breite PC-Ansicht. ${m.aktiv ? 'Die App vergrößert deshalb alles um den Faktor ' + String(Math.round(m.faktor * 10) / 10).replace('.', ',') + '.' : 'Die Vergrößerung ist abgeschaltet.'}</p>
     <div class="reihe" style="margin-top:10px"><button type="button" class="zweit" id="k-anzeige">${m.aktiv ? 'Vergrößerung abschalten' : 'Vergrößerung einschalten'}</button></div>`;
 }
+/* Felder für Abwesenheit und Vertretung, auf der eigenen Seite (k) und beim Benutzer (n) */
+function abwFelder(vor, n, selbst) {
+  const wahl = stand.benutzer.filter(b => b.aktiv && b.ausfuehrend && b.id !== selbst).sort((x, y) => x.name.localeCompare(y.name, 'de'));
+  return `<div class="zwei"><label>Abwesend von<input type="date" id="${vor}-abwvon" value="${esc(n.abwVon)}"></label><label>bis einschließlich<input type="date" id="${vor}-abwbis" value="${esc(n.abwBis)}"></label></div>
+    <label>Vertretung<select id="${vor}-vertretung"><option value="">Keine Vertretung</option>${wahl.map(b => `<option value="${esc(b.id)}"${b.id === n.vertretung ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`;
+}
 function zeigeKonto() {
   const b = $('#blatt'), ich = stand.ich, admin = ich.rolle === 'admin'; letztesBlatt = '';
   const faellig = stand.anlagen.filter(x => ['rot', 'gelb'].includes(ampel(x)[0])).length;
@@ -303,14 +314,23 @@ function zeigeKonto() {
   b.innerHTML = zurueck() + `<h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}</p><div class="reihe"><button type="button" class="zweit" id="k-ab">Abmelden</button></div>
     ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}"><span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
     <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${stand.ich.rolle === 'hausmeister' ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : stand.ich.ausfuehrend ? 'Du bekommst eine Nachricht, wenn Dir eine Aufgabe zugewiesen wird, und zu Rückfragen und Antworten.' : intern() ? 'Du bekommst eine Nachricht zu Rückfragen und Antworten und wenn Deine Meldung erledigt ist.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Über die Adresse lässt sich auch eine vergessene PIN neu festlegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
+    ${ich.ausfuehrend ? `<section class="abschnitt" id="k-abw"><h3>Abwesenheit</h3><form id="k-abwform">
+      <p class="klein">Bist Du im Urlaub oder krank, warnt die App beim Zuweisen. Deine Vertretung ist in dieser Zeit für Deine Aufgaben mit zuständig und wird benachrichtigt.</p>
+      ${abwFelder('k', stand.benutzer.find(n => n.id === ich.id) || {}, ich.id)}
+      <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Abwesenheit speichern</button>${stand.benutzer.find(n => n.id === ich.id)?.abwBis ? '<button type="button" class="zweit" id="k-abwende">Abwesenheit beenden</button>' : ''}</div></form></section>` : ''}
     <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form>
       <p class="klein" id="k-pinhilfe" style="margin-top:10px">Bisherige PIN vergessen? Abmelden und auf der Anmeldeseite „PIN vergessen?“ wählen, dafür muss oben eine E-Mail-Adresse gespeichert sein. ${admin ? 'Sonst kann ein anderer Administrator unter „Benutzer“ eine neue Start-PIN für Dich erzeugen.' : 'Sonst erzeugt ein Administrator eine neue Start-PIN für Dich.'}</p></section>
     ${VERSION ? `<section class="abschnitt"><h3 style="margin-bottom:6px">App</h3><p class="klein">Version ${esc(VERSION)}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
   if ($('#k-anzeige')) $('#k-anzeige').onclick = () => { if (hmAnzeige.anwenden().aktiv) lager.setze('ohneausgleich', true); else lager.weg('ohneausgleich'); hmAnzeige.anwenden(); zeigeKonto(); };
   if ($('#k-update')) $('#k-update').onclick = e => mitKnopf(e.target, () => pruefeUpdate('manuell'));
   $('#k-ab').onclick = e => mitKnopf(e.target, async () => { try { await api('abmelden'); } finally { geheZu('liste'); abgemeldet(''); } });
-  $('#k-mail').onsubmit = e => { e.preventDefault(); mitKnopf(e.submitter, async () => { await api('mailAendern', { email: $('#k-email').value }); melde('E-Mail-Einstellung gespeichert.'); }); };
+  $('#k-mail').onsubmit = e => { e.preventDefault(); mitKnopf(e.submitter, async () => { await apiMitPin('mailAendern', { email: $('#k-email').value }); melde('E-Mail-Einstellung gespeichert.'); }); };
   pinForm($('#k-pin'), () => { $('#k-pin').reset(); melde('Deine PIN ist geändert.'); });
+  if ($('#k-abwform')) {
+    const sende = (daten, text) => async e => { const f = $('#k-abwform .fehler'); f.textContent = ''; try { await api('abwesenheit', daten()); zeigeKonto(); melde(text); } catch (x) { f.textContent = x.message; } };
+    $('#k-abwform').onsubmit = e => { e.preventDefault(); if (!$('#k-abwbis').value) { $('#k-abwform .fehler').textContent = 'Bitte angeben, bis wann Du abwesend bist.'; return; } mitKnopf(e.submitter, sende(() => ({ von: $('#k-abwvon').value, bis: $('#k-abwbis').value, vertretung: $('#k-vertretung').value }), 'Abwesenheit gespeichert.')); };
+    if ($('#k-abwende')) $('#k-abwende').onclick = e => mitKnopf(e.target, sende(() => ({ bis: '' }), 'Abwesenheit beendet.'));
+  }
   zeigePush();
 }
 /* Benutzerverwaltung als eigene Seite: anlegen, ändern, Start-PIN erneuern, dazu der QR-Code zum Weitergeben der App */
@@ -328,7 +348,7 @@ function zeigeBenutzer() {
 function nutzerListe() {
   const l = $('#k-liste');
   l.innerHTML = [...stand.benutzer].sort((a, b) => b.aktiv - a.aktiv || a.name.localeCompare(b.name, 'de')).map(n =>
-    `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.ausfuehrend && n.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}${n.aktiv ? '' : ', gesperrt'}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">Ändern</button></li>`).join('');
+    `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.ausfuehrend && n.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}${n.aktiv ? '' : ', gesperrt'}${n.abwBis && n.abwBis >= heute() ? `, abwesend ${n.abwVon && n.abwVon > heute() ? 'ab ' + esc(n.abwVon.split('-').reverse().join('.')) + ' ' : ''}bis ${esc(n.abwBis.split('-').reverse().join('.'))}` : ''}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">Ändern</button></li>`).join('');
   l.onclick = e => { const id = e.target.dataset.nutzer; if (id) nutzerForm(stand.benutzer.find(n => n.id === id)); };
 }
 function nutzerForm(n) {
@@ -339,6 +359,7 @@ function nutzerForm(n) {
     <label>E-Mail (optional)<small>Für Benachrichtigungen und für „PIN vergessen“</small><input id="n-mail" type="email" maxlength="120" autocomplete="off" value="${esc(n?.email)}"></label>
     <label class="schalter"><input type="checkbox" id="n-aus" ${n?.ausfuehrend ? 'checked' : ''}>Erledigt Aufgaben (Ausführende)</label>
     <p class="klein" id="n-aushinweis" style="margin-top:-8px"></p>
+    ${n ? `<div id="n-abwfeld" style="display:grid;gap:14px">${abwFelder('n', n, n.id)}<p class="klein" style="margin-top:-8px">„bis“ leer lassen, wenn die Person da ist.</p></div>` : ''}
     ${n ? `<label class="schalter"><input type="checkbox" id="n-aktiv" ${n.aktiv ? 'checked' : ''}>Darf sich anmelden</label>`
       : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab" style="background:var(--bg)">Abbrechen</button></div>
@@ -351,14 +372,16 @@ function nutzerForm(n) {
     const hm = $('#n-rolle').value === 'hausmeister', k = $('#n-aus');
     if (hm) { k.dataset.wahl ??= k.checked ? '1' : ''; k.checked = true; } else if (k.dataset.wahl !== undefined) { k.checked = !!k.dataset.wahl; delete k.dataset.wahl; }
     k.disabled = hm;
+    if ($('#n-abwfeld')) $('#n-abwfeld').style.display = hm || k.checked ? 'grid' : 'none';
     $('#n-aushinweis').textContent = hm ? 'Der Hausmeister erledigt immer Aufgaben. Alles ohne eigene Zuweisung geht an ihn.' : 'Mit Haken lassen sich dieser Person Aufgaben zuweisen. Sie bekommt dafür die Ansichten „Heute“ und „Meine“.';
   };
-  $('#n-rolle').onchange = ausAnsicht; ausAnsicht();
+  $('#n-rolle').onchange = $('#n-aus').onchange = ausAnsicht; ausAnsicht();
   $('#n-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; k.disabled = true;
     try {
-      const r = await api('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? $('#n-aktiv').checked : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked } });
+      const r = await apiMitPin('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? $('#n-aktiv').checked : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked,
+        ...(n ? { abwVon: $('#n-abwvon').value, abwBis: $('#n-abwbis').value, vertretung: $('#n-vertretung').value } : {}) } });
       if (r.pin) return zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Benutzer angelegt');
       if (sicht === 'benutzer') zeigeBenutzer();
       melde('Benutzer gespeichert.');
@@ -367,7 +390,7 @@ function nutzerForm(n) {
   if (n && !selbst) $('#n-zurueck').onclick = async e => {
     if (!await frage(`Neue Start-PIN für ${n.name} erzeugen? Die bisherige PIN gilt dann nicht mehr.`, 'Erzeugen', true)) return;
     mitKnopf(e.target, async () => {
-      const r = await api('benutzerSpeichern', { benutzer: { id: n.id, name: n.name, rolle: n.rolle, email: n.email, aktiv: n.aktiv, ausfuehrend: n.rolle !== 'hausmeister' && n.ausfuehrend, pinZurueck: true } });
+      const r = await apiMitPin('benutzerSpeichern', { benutzer: { id: n.id, name: n.name, rolle: n.rolle, email: n.email, aktiv: n.aktiv, ausfuehrend: n.rolle !== 'hausmeister' && n.ausfuehrend, pinZurueck: true } });
       if (r.pin) zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Neue Start-PIN für ' + r.name);
     });
   };
@@ -387,7 +410,7 @@ function nutzerVieleForm() {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w), namen = $('#nv-namen').value.split('\n').map(x => x.trim()).filter(Boolean); f.textContent = '';
     if (namen.length > 100) { f.textContent = `Das sind ${namen.length} Namen. Bitte höchstens 100 auf einmal.`; return; }
     k.disabled = true; k.textContent = 'Wird angelegt';
-    try { const r = await api('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
+    try { const r = await apiMitPin('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
     catch (x) { f.textContent = x.message; k.disabled = false; k.textContent = 'Anlegen'; }
   };
   $('#nv-namen').focus();
@@ -400,7 +423,7 @@ function zeigeZugaenge(neu, gab, titel) {
   b.innerHTML = `<div class="oben nichtdrucken"><button type="button" class="zweit" id="z-zurueck">Zurück</button></div><h2 class="nichtdrucken" style="margin-bottom:14px">${esc(titel) || neu.length + ' Benutzer angelegt'}</h2>
     <div class="nichtdrucken">${neu.length ? '<p>Der QR-Code öffnet die App und meldet gleich an, danach legt jeder seine eigene PIN fest. Die Start-PINs stehen nur jetzt hier: Bitte die Zettel drucken oder den Code direkt vom Bildschirm scannen lassen, bevor Du diese Seite verlässt.</p>' : ''}
     ${gab.length ? `<p class="klein" style="margin-top:8px">Schon vorhanden und deshalb nicht neu angelegt: ${esc(gab.join(', '))}</p>` : ''}${neu.length ? `<div class="reihe">${druckKnopf()}</div>` : ''}</div>
-    <div class="zettel">${neu.map(n => `<div><div class="zq">${qrBild(zugangAdresse(n))}</div><div><strong>Hausmeister-App</strong><span class="klein">Code mit der Handykamera scannen. Oder von Hand: ${esc(adresse)}</span>
+    <div class="zettel">${neu.map(n => `<div><div class="zq">${qrBild(zugangAdresse(n))}</div><div><strong>${esc(appLabel())}</strong><span class="klein">Code mit der Handykamera scannen. Oder von Hand: ${esc(adresse)}</span>
       <dl><dt>Name</dt><dd>${esc(n.name)}</dd><dt>Start-PIN</dt><dd><b>${esc(n.pin)}</b></dd></dl><span class="klein">Bei der ersten Anmeldung legst Du Deine eigene PIN fest.</span></div></div>`).join('')}</div>`;
   $('#z-zurueck').onclick = zeigeBenutzer;
 }

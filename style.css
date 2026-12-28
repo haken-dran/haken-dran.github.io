@@ -135,3 +135,5 @@ html:not(.schmal) .nurklein{display:none}
 .person{margin-top:26px}.person h3{font-size:18px}
 @media print{.person{break-before:page;margin-top:0}.ausw tr{break-inside:avoid}}
 @media(max-width:520px){.ausw.zahl th,.ausw.zahl th:not(:first-child){font-size:12px;white-space:normal;hyphens:manual;vertical-align:bottom}.ausw.zahl th,.ausw.zahl td{padding-right:6px}}
+.teile{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}.teile li{display:flex;gap:10px;align-items:flex-start;padding:4px 0}.teile .zeichen{flex:0 0 22px;height:22px;color:var(--ok)}.teile .zeichen svg{width:22px;height:22px}
+.teile .durch{text-decoration:line-through;color:var(--matt)}.teile label.schalter{margin:0;font-weight:400}
