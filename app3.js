@@ -341,9 +341,10 @@ async function zeigeExtern() {
   let r;
   try { r = await ruf({ aktion: 'externLesen', link }); } catch (e) { w.innerHTML = `<h2>Keine Verbindung</h2><p style="margin-top:10px">Bitte die Seite später noch einmal öffnen.</p>`; return; }
   if (!r.ok) { w.innerHTML = `<h2>Dieser Link gilt nicht mehr</h2><p style="margin-top:10px">Bitte beim Auftraggeber einen neuen Link anfordern.</p>`; return; }
-  const a = r.auftrag, fotos = [], teile = a.teile || [];
+  const a = r.auftrag, fotos = [], punkte = a.punkte || [];
+  let teile = a.teile || [];
   w.innerHTML = `<h2>${esc(a.titel)}</h2>${a.dringend ? '<p style="margin-top:8px"><span class="marke">Dringend</span></p>' : ''}
-    ${a.beschreibung ? `<p class="vor block">${esc(a.beschreibung)}</p>` : ''}${teile.length ? `<section class="block" id="x-teile"><h3>Teilaufgaben <span class="klein" style="font-weight:400">${teile.filter(x => x.ok).length} von ${teile.length} erledigt</span></h3><ul class="teile">${teile.map(teilZeile).join('')}</ul></section>` : ''}${bilder(a.fotos, 'Foto')}
+    ${a.beschreibung ? `<p class="vor block">${esc(a.beschreibung)}</p>` : ''}${teile.length ? '<section class="block" id="x-teile"></section>' : ''}${punkte.length ? `<section class="block" id="x-punkte"><h3>Prüfpunkte</h3><ol class="punkte">${punkte.map(t => `<li>${esc(t)}</li>`).join('')}</ol></section>` : ''}${bilder(a.fotos, 'Foto')}
     <dl>${a.ort ? `<dt>Ort</dt><dd>${esc(a.ort)}</dd>` : ''}${a.faellig ? `<dt>Termin</dt><dd>${esc(tag(a.faellig))}${a.uhrzeit ? ', ' + esc(a.uhrzeit) + ' Uhr' : ''}</dd>` : ''}</dl>
     ${!a.offen ? '<p class="erledigt">Diese Aufgabe ist abgeschlossen. Vielen Dank.</p>' : `${a.gemeldet ? `<p class="erledigt fremd">Die Arbeit wurde am ${esc(stempel(a.gemeldet))} bereits als fertig gemeldet. Eine neue Meldung ersetzt die bisherige.</p>` : ''}
     <form id="externform" class="abschnitt"><h3>Arbeit als fertig melden</h3>
@@ -352,12 +353,32 @@ async function zeigeExtern() {
     <div class="feld"><span>Fotos (höchstens 2)</span><div class="fotos" id="x-fotos" hidden></div><div class="paar" style="margin-top:4px"><button type="button" class="zweit nurhandy" id="x-aufnehmen">${ic('kamera')}Foto aufnehmen</button><button type="button" class="zweit" id="x-waehlen">${ic('bild')}Bild auswählen</button></div><input type="file" id="x-kamera" accept="image/*" capture="environment" hidden><input type="file" id="x-datei" accept="image/*" hidden></div>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Als fertig melden</button></form>`}`;
   fuelleBilder(w, link);
+  // Nur die Liste neu zeichnen, damit angefangene Eingaben im Formular stehen bleiben. Was der Auftraggeber abgehakt hat, ist fest.
+  const malTeile = () => {
+    const s = $('#x-teile'); if (!s) return;
+    s.innerHTML = `<h3>Teilaufgaben <span class="klein" style="font-weight:400">${teile.filter(x => x.ok).length} von ${teile.length} erledigt</span></h3>
+      ${a.offen ? '<p class="klein">Bitte abhaken, was fertig ist. Der Auftraggeber sieht den Stand.</p>' : ''}<ul class="teile">${teile.map((x, i) => a.offen
+        ? `<li class="${x.ok ? 'ok' : ''}"><label class="schalter"><input type="checkbox" ${x.ok && !x.firma ? 'disabled' : `data-xteil="${i}"`} ${x.ok ? 'checked' : ''}><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span></label></li>` : teilZeile(x)).join('')}</ul><p class="fehler" role="alert"></p>`;
+    s.querySelectorAll('[data-xteil]').forEach(k => k.onchange = async () => {
+      const nr = +k.dataset.xteil, alle = s.querySelectorAll('[data-xteil]'); let fehler = '';
+      alle.forEach(x => x.disabled = true);
+      try {
+        const x = await ruf({ aktion: 'externTeil', link, nr, text: teile[nr].t, haken: k.checked });
+        if (x.ok) teile = x.teile; else fehler = x.fehler;
+      } catch (y) { fehler = y.message; }
+      if (!s.isConnected) return;
+      malTeile(); s.querySelector('.fehler').textContent = fehler; s.querySelector(`[data-xteil="${nr}"]`)?.focus();
+    });
+  };
+  malTeile();
   if (!a.offen) return;
   $('#x-aufnehmen').onclick = () => $('#x-kamera').click();
   $('#x-waehlen').onclick = () => $('#x-datei').click();
   $('#x-kamera').onchange = $('#x-datei').onchange = async e => { await nimmFotos(e.target, fotos, 2); zeigeMini($('#x-fotos'), fotos); };
   $('#externform').onsubmit = async e => {
-    e.preventDefault(); const k = e.submitter, f = $('#externform .fehler'); f.textContent = ''; k.disabled = true;
+    e.preventDefault(); const k = e.submitter, f = $('#externform .fehler'), fehlt = teile.filter(x => !x.ok).length; f.textContent = '';
+    if (fehlt && !await frage(`Noch ${fehlt === 1 ? '1 Teilaufgabe' : fehlt + ' Teilaufgaben'} offen. Trotzdem als fertig melden?`, 'Als fertig melden', true)) return;
+    k.disabled = true;
     try {
       const x = await ruf({ aktion: 'externMelden', link, name: $('#x-name').value, notiz: $('#x-notiz').value, fotos }, 90);
       if (!x.ok) throw new Error(x.fehler);

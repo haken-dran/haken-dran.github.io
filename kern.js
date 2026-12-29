@@ -216,6 +216,8 @@ function linkWeg_(db, a) {
   db.alle('Links').forEach(function (l) { if (l.aufgabe === a.id) db.loesche('Links', l.id); });
   a.externBis = '';
 }
+/* Teilaufgaben für die Fremdfirma: ohne Namen, „firma“ heißt von ihr selbst abgehakt */
+function externTeile_(a) { return (a.teile || []).map(function (x) { return { t: x.t, ok: !!x.ok, firma: !!(x.ok && x.firma) }; }); }
 /* Zugriff einer Fremdfirma: Der Link gilt für genau eine Aufgabe und läuft ab */
 function extern_(req, db) {
   var h = db.hash(String(req.link || '')), jetzt = db.jetzt();
@@ -416,7 +418,7 @@ var AKTIONEN = {
     pruefe(darf_(a, ich), 'Abhaken kann nur, wer für die Aufgabe zuständig ist, oder ein Administrator.');
     pruefe(a.status === 'offen', 'Die Aufgabe ist bereits erledigt.');
     pruefe(x && x.t === text_(req.text, 120), 'Die Teilaufgaben wurden inzwischen geändert. Bitte noch einmal ansehen.');
-    x.ok = req.ok === true; x.am = x.ok ? db.jetzt() : ''; x.von = x.ok ? ich.id : '';
+    x.ok = req.ok === true; x.am = x.ok ? db.jetzt() : ''; x.von = x.ok ? ich.id : ''; delete x.firma;
     db.setze('Aufgaben', a);
   },
 
@@ -940,9 +942,23 @@ function verarbeite(req, db) {
         return { ok: true, jpeg: db.fotoLesen(req.id) };
       }
       return { ok: true, auftrag: { titel: t.titel, ort: t.ort, beschreibung: t.beschreibung, faellig: t.faellig, uhrzeit: t.uhrzeit || '', dringend: t.dringend,
-        teile: (t.teile || []).map(function (y) { return { t: y.t, ok: !!y.ok }; }),
+        teile: externTeile_(t), punkte: t.punkte || [],
         fotos: t.fotos, offen: t.status === 'offen', gemeldet: t.externAm || '' } };
     }
+    /* Die Firma hakt Teilaufgaben ab. Zurücknehmen kann sie nur, was sie selbst abgehakt hat. */
+    if (a === 'externTeil') return db.sperre(function () {
+      var x = extern_(req, db), t = x.a, y = (t.teile || [])[Math.floor(Number(req.nr))], ok = req.haken === true;
+      pruefe(t.status === 'offen', 'Diese Aufgabe ist bereits abgeschlossen.');
+      pruefe(y && y.t === text_(req.text, 120), 'Die Teilaufgaben wurden inzwischen geändert. Bitte die Seite neu laden.');
+      pruefe(ok || !y.ok || y.firma, 'Diese Teilaufgabe hat der Auftraggeber abgehakt.');
+      if (ok !== !!y.ok) {
+        y.ok = ok; y.am = ok ? db.jetzt() : ''; y.von = '';
+        if (ok) y.firma = true; else delete y.firma;
+        db.setze('Aufgaben', t);
+        db.revPlus();
+      }
+      return { ok: true, teile: externTeile_(t) };
+    });
     if (a === 'externMelden') return db.sperre(function () {
       var x = extern_(req, db), t = x.a, name = text_(req.name, 80), bilder = jpegs_(req.fotos, 2), alt = t.externFotos || [];
       pruefe(t.status === 'offen', 'Diese Aufgabe ist bereits abgeschlossen.');

@@ -743,8 +743,9 @@ addEventListener('hashchange', () => {
   if (stand) { zeichneBlatt(); zeichneListe(); }
 });
 
+const vonFirma = x => x.ok && x.firma && !istExtern() ? ' <span class="klein">von der Firma</span>' : '';
 /* Teilaufgabe nur zum Ansehen: offen mit leerem, erledigt mit gesetztem Haken */
-const teilZeile = x => `<li class="${x.ok ? 'ok' : ''}"><span class="zeichen" role="img" aria-label="${x.ok ? 'Erledigt' : 'Offen'}">${x.ok ? HAKEN : ''}</span><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span></li>`;
+const teilZeile = x => `<li class="${x.ok ? 'ok' : ''}"><span class="zeichen" role="img" aria-label="${x.ok ? 'Erledigt' : 'Offen'}">${x.ok ? HAKEN : ''}</span><span><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span>${vonFirma(x)}</span></li>`;
 function zeigeAufgabe(a, neu) {
   const b = $('#blatt');
   if (!a) { b.innerHTML = zurueck() + '<p class="leer">Diese Aufgabe gibt es nicht mehr.</p>'; letztesBlatt = ''; return; }
@@ -761,7 +762,7 @@ function zeigeAufgabe(a, neu) {
   const gesehen = zu || zustaendig(a) ? '' : `<span class="klein" id="a-gesehen" style="display:block">${a.gesehenAm ? 'Gesehen ' + esc(stempel(a.gesehenAm)) + (a.gesehenVon && a.gesehenVon !== a.fuer ? ', ' + esc(wer(a.gesehenVon)) : '') : 'Noch nicht geöffnet'}</span>`;
   const teile = a.teile || [], teilFertig = teile.filter(x => x.ok).length;
   const teilListe = !teile.length ? '' : `<section class="block" id="a-teile"><h3>Teilaufgaben <span class="klein" style="font-weight:400">${teilFertig} von ${teile.length} erledigt</span></h3><ul class="teile">${teile.map((x, i) =>
-    !zu && darf(a) && !a.vorgemerkt ? `<li><label class="schalter"><input type="checkbox" data-teil="${i}" ${x.ok ? 'checked' : ''}><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span></label></li>`
+    !zu && darf(a) && !a.vorgemerkt ? `<li><label class="schalter"><input type="checkbox" data-teil="${i}" ${x.ok ? 'checked' : ''}><span><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span>${vonFirma(x)}</span></label></li>`
       : teilZeile(x)).join('')}</ul></section>`;
   let tun = '', firma = '';
   if (!zu && darf(a)) {
