@@ -344,6 +344,7 @@ function zeigeKonto() {
       <p class="klein">Bist Du im Urlaub oder krank, warnt die App beim Zuweisen. Deine Vertretung ist in dieser Zeit für Deine Aufgaben mit zuständig und wird benachrichtigt.</p>
       ${abwFelder('k', stand.benutzer.find(n => n.id === ich.id) || {}, ich.id)}
       <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Abwesenheit speichern</button>${stand.benutzer.find(n => n.id === ich.id)?.abwBis ? '<button type="button" class="zweit" id="k-abwende">Abwesenheit beenden</button>' : ''}</div></form></section>` : ''}
+    <section class="abschnitt" id="k-sperre"><h3>Stand-by</h3><p class="klein">Nach ${stand.einstellungen.sperreNach || 15} Minuten ohne Bedienung sperrt sich die App. Du bleibst angemeldet und entsperrst sie mit Deiner PIN.</p><div id="k-finger"></div></section>
     <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form>
       <p class="klein" id="k-pinhilfe" style="margin-top:10px">Bisherige PIN vergessen? Abmelden und auf der Anmeldeseite „PIN vergessen?“ wählen, dafür muss oben eine E-Mail-Adresse gespeichert sein. ${admin ? 'Sonst kann ein anderer Administrator unter „Benutzer“ eine neue Start-PIN für Dich erzeugen.' : 'Sonst erzeugt ein Administrator eine neue Start-PIN für Dich.'}</p></section>
     ${VERSION ? `<section class="abschnitt"><h3>App</h3>
@@ -367,7 +368,14 @@ function zeigeKonto() {
     $('#k-abwform').onsubmit = e => { e.preventDefault(); if (!$('#k-abwbis').value) { $('#k-abwform .fehler').textContent = 'Bitte angeben, bis wann Du abwesend bist.'; return; } mitKnopf(e.submitter, sende(() => ({ von: $('#k-abwvon').value, bis: $('#k-abwbis').value, vertretung: $('#k-vertretung').value }), 'Abwesenheit gespeichert.')); };
     if ($('#k-abwende')) $('#k-abwende').onclick = e => mitKnopf(e.target, sende(() => ({ bis: '' }), 'Abwesenheit beendet.'));
   }
-  zeigePush();
+  zeigePush(); zeigeFinger();
+}
+async function zeigeFinger() {
+  const da = await fingerMoeglich(), w = $('#k-finger'); if (!w || !da) return;
+  const an = !!fingerId();
+  w.innerHTML = `<p class="klein" style="margin-top:8px">${an ? 'Auf diesem Gerät geht das auch mit Fingerabdruck oder Gesicht.' : `Schneller geht es mit dem Fingerabdruck oder Gesicht, das in diesem Gerät hinterlegt ist. <b>Nur auf Deinem eigenen Gerät einschalten:</b> Jeder, der dieses Gerät entsperren kann, kommt dann auch in Deinen Zugang.`}</p>
+    <button type="button" class="${an ? 'zweit' : 'knopf'}" style="margin-top:10px">${ic('finger')}${an ? 'Ausschalten' : 'Einschalten'}</button>`;
+  $('button', w).onclick = e => mitKnopf(e.currentTarget, async () => { if (an) fingerAus(); else await fingerEin(); if (sicht === 'konto') zeigeFinger(); });
 }
 /* Benutzerverwaltung als eigene Seite: anlegen, ändern, Start-PIN erneuern, dazu der QR-Code zum Weitergeben der App */
 function zeigeBenutzer() {

@@ -67,6 +67,7 @@ const ZEICHEN = {
   einstellungen: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>'
 };
 ZEICHEN.loeschen = ZEICHEN.muell;
+ZEICHEN.finger = '<path d="M12 11v3a9 9 0 01-1.2 4.5M8.5 17.5A7 7 0 009 14v-3a3 3 0 016 0v2c0 2.4-.4 4.6-1.3 6.5M5.6 15.5c.3-1 .4-2 .4-3.5v-1a6 6 0 0110.2-4.3M18 11v2c0 1.7-.2 3.3-.6 4.8"/>';
 const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ZEICHEN[n]}</svg>`;
 const FERTIGBILD = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="19"/><path d="M15 25l6 6 12-13"/></svg>';
 const RUNDGAENGE = {
@@ -121,7 +122,7 @@ function uebernimm(neu) {
 }
 let laeuft = false;
 async function abgleich() {
-  if (!token || !stand || laeuft || document.hidden) return;
+  if (!token || !stand || laeuft || document.hidden || pruefeStandby()) return;
   laeuft = true;
   try { await api('sync', { rev: stand.rev }); sendeSchlange(); } catch {} finally { laeuft = false; }
 }
@@ -130,7 +131,7 @@ setInterval(abgleich, 45000);
    Der Browser lässt Vibration erst zu, wenn die Seite einmal berührt wurde; bis dahin versucht die App es weiter. */
 let spaetStand = '';
 function pruefeTermine() {
-  if (!stand || document.hidden || istExtern() || $('#arbeit').hidden) return;
+  if (!stand || standby || document.hidden || istExtern() || $('#arbeit').hidden) return;
   const h = heute(), l = stand.aufgaben.filter(a => terminSpaet(a, h, uhrJetzt())), k = a => a.id + ' ' + a.faellig + ' ' + a.uhrzeit, jetzt = l.map(k).join();
   if (jetzt !== spaetStand) { spaetStand = jetzt; zeichneListe(); }
   const war = lager.hole('spaet', []), neu = l.filter(a => a.faellig === h && (zustaendig(a) || a.erstelltVon === stand.ich.id) && !war.includes(k(a)));
@@ -470,7 +471,7 @@ function zeigeMini(w, liste) {
 function abgemeldet(text) {
   token = ''; stand = null; formular = null; entwuerfe = {}; archiv = []; archivFragen = []; archivWeiter = true; sicht = letztesBlatt = ''; fotoPuffer.clear();
   vorschau = {}; vorschauBereit = null; Object.keys(vorschauPause).forEach(k => delete vorschauPause[k]); speicher.setze('vorschau', null);
-  lager.weg('token'); lager.weg('stand');
+  lager.weg('token'); lager.weg('stand'); schliesseStandby(); lager.weg('standby');
   if (istExtern()) return;
   document.body.classList.remove('offen'); $('#blatt').innerHTML = '';
   $('#arbeit').hidden = $('#kontoknopf').hidden = $('#extern').hidden = true;
@@ -526,7 +527,7 @@ function zeigeNeuePin() {
     try {
       const r = await ruf({ aktion: 'pinNeuSetzen', code, neu: $('#p-neu').value });
       if (!r.ok) throw new Error(r.fehler);
-      weg(); token = r.token; lager.setze('token', token); uebernimm(r.stand); melde('Deine neue PIN ist gespeichert.');
+      weg(); token = r.token; lager.setze('token', token); bedient(); uebernimm(r.stand); melde('Deine neue PIN ist gespeichert.');
     } catch (x) { f.textContent = x.message; k.disabled = false; }
   };
 }
@@ -536,7 +537,9 @@ async function nutzeZugang() {
   let name = ''; try { name = decodeURIComponent(t.slice(i + 1)); } catch {}
   history.replaceState(null, '', location.pathname + location.search);
   if (i < 1 || !name) return start();
-  if (token && stand) {
+  if (token && stand && pruefeStandby()) { // im Stand-by gilt der gescannte Zugang ohne Rückfrage
+    try { await api('abmelden'); } catch {}
+  } else if (token && stand) {
     zeichne();
     if (stand.ich.name.toLowerCase() === name.toLowerCase() || !await frage(`Du bist als ${stand.ich.name} angemeldet. Abmelden und als ${name} anmelden?`, 'Wechseln', true)) return;
     try { await api('abmelden'); } catch {}
@@ -551,7 +554,7 @@ async function anmelden(name, pin, knopf) {
     token = '';
     const r = await ruf({ aktion: 'anmelden', name, pin });
     if (!r.ok) throw new Error(r.fehler);
-    token = r.token; lager.setze('token', token);
+    token = r.token; lager.setze('token', token); bedient();
     if (r.pinNeu) zeigePinPflicht(); else uebernimm(r.stand);
   } catch (e) { f.textContent = e.message; } finally { knopf.disabled = false; }
 }
@@ -575,10 +578,144 @@ function zeigePinPflicht() {
   pinForm($('#pinpflicht'), () => melde('Deine PIN ist gespeichert.'));
 }
 
+/* ---------- Stand-by ----------
+   Nach 15, 30 oder 60 Minuten ohne Bedienung verdeckt ein Sperrbildschirm die App, auch wenn sie im Hintergrund oder geschlossen war.
+   Die Sitzung bleibt bestehen: Push kommt weiter an, angefangene Eingaben stehen danach noch da. Zurück geht es mit der PIN (prüft der Server)
+   oder mit dem Fingerabdruck oder Gesicht, die das Gerät selbst prüft. Die App bekommt davon nur das Ergebnis. */
+let standby = false, fingerGefragt = false, fingerLaeuft = null, fingerFrei = 0, zuletztBedient = 0;
+function bedient() { zuletztBedient = Date.now(); lager.setze('aktiv', zuletztBedient); }
+function pruefeStandby() {
+  if (standby) return true;
+  if (!token || !stand || istExtern()) return false;
+  const a = lager.hole('aktiv', 0), her = Date.now() - a;
+  if (!a) { bedient(); return false; } // erster Start mit dieser Fassung
+  if (!lager.hole('standby', false) && her < (stand.einstellungen.sperreNach || 15) * 60000 && her > -60000) return false;
+  zeigeStandby();
+  return true;
+}
+['pointerdown', 'keydown', 'wheel', 'input'].forEach(art => addEventListener(art, e => {
+  if (standby) return;
+  // Zeitgeber ruhen im Hintergrund. Die erste Berührung danach darf deshalb nichts mehr auslösen.
+  if (pruefeStandby()) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); return; }
+  if (Date.now() - zuletztBedient > 5000) bedient();
+}, { capture: true, passive: art === 'wheel' }));
+setInterval(pruefeStandby, 5000);
+const zurueckInApp = () => { if (!document.hidden && pruefeStandby()) fragFinger(true); };
+document.addEventListener('visibilitychange', zurueckInApp);
+addEventListener('pageshow', e => { if (e.persisted) zurueckInApp(); });
+// Mehrere Fenster derselben App: Sperren und Entsperren gelten für alle
+addEventListener('storage', e => {
+  if (e.key !== 'hm-standby' || !stand) return;
+  if (lager.hole('token', '') !== token) location.reload();
+  else if (lager.hole('standby', false)) pruefeStandby();
+  else if (standby) entsperrt();
+});
+function schliesseStandby() {
+  standby = fingerGefragt = false; fingerLaeuft?.abort(); fingerLaeuft = null;
+  document.documentElement.classList.remove('standby');
+  if ($('#sperre')) { $('#sperre').close(); $('#sperre').innerHTML = ''; }
+}
+function entsperrt() { schliesseStandby(); lager.weg('standby'); bedient(); zeichne(); abgleich(); }
+function zeigeStandby() {
+  let d = $('#sperre');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'sperre'; d.setAttribute('aria-label', 'Stand-by'); document.body.append(d);
+    d.addEventListener('cancel', e => e.preventDefault());
+    d.addEventListener('close', () => { if (standby) d.showModal(); }); // zweimal Escape schließt sonst jedes Fenster
+  }
+  standby = true; fingerGefragt = false; lager.setze('standby', true);
+  document.documentElement.classList.add('standby');
+  const ich = stand.ich, finger = fingerId();
+  d.innerHTML = `<div class="sperrkopf"><div class="logo">${$('#kopf h1').innerHTML}</div><span class="spruch" role="img" aria-label="${UNTERZEILE}">${UNTERZEILE_BILD}</span></div>
+    <form id="s-form" autocomplete="off"><h2>Stand-by</h2><p>Angemeldet als <b>${esc(ich.name)}</b></p>
+      ${finger ? `<button type="button" class="knopf" id="s-finger">${ic('finger')}Fingerabdruck oder Gesicht</button>` : ''}
+      <label>PIN<input id="s-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" required></label>
+      <p class="fehler" role="alert"></p><button class="${finger ? 'zweit' : 'knopf'}" id="s-los">Mit PIN entsperren</button>
+      ${DEMO ? `<p class="klein">In der Demo lautet die PIN ${DEMO_PIN}.</p>` : ''}
+      <div class="sperrfuss"><button type="button" class="linkknopf" id="s-anderer">Anderer Benutzer</button><button type="button" class="linkknopf" id="s-vergessen">PIN vergessen?</button></div></form>`;
+  const f = $('.fehler', d);
+  $('#s-form').onsubmit = async e => {
+    e.preventDefault(); const k = $('#s-los'); f.textContent = ''; k.disabled = true;
+    try {
+      await api('entsperren', { pin: $('#s-pin').value });
+      entsperrt(); fingerTipp();
+    } catch (x) {
+      if (!standby) return; // die Sitzung war zu Ende, die Anmeldeseite steht schon da
+      f.textContent = !x.netz ? x.message : 'Keine Verbindung. Die PIN prüft der Server.' + (finger ? ' Ohne Netz geht es mit dem Fingerabdruck.' : '');
+      $('#s-pin').value = ''; $('#s-pin').focus(); k.disabled = false;
+    }
+  };
+  if (finger) $('#s-finger').onclick = () => fragFinger();
+  $('#s-anderer').onclick = e => wechsle(e.target);
+  $('#s-vergessen').onclick = e => wechsle(e.target, ich.name);
+  if (!d.open) d.showModal();
+  if (finger) $('#s-finger').focus(); else if (!istTouch()) $('#s-pin').focus(); else $('h2', d).focus?.();
+}
+const istTouch = () => matchMedia('(pointer:coarse)').matches;
+/* Abmelden und zur Anmeldung. Steht noch etwas Ungespeichertes in der App, erst beim zweiten Tippen. */
+async function wechsle(knopf, vergessen) {
+  const offen = !!formular || Object.values(entwuerfe).some(w => w.text.trim());
+  if (offen && !knopf.dataset.sicher) {
+    knopf.dataset.sicher = '1';
+    $('#sperre .fehler').textContent = `${stand.ich.name} hat eine Eingabe noch nicht gespeichert. Beim Wechsel geht sie verloren. Zum Fortfahren noch einmal tippen.`;
+    return;
+  }
+  knopf.disabled = true;
+  const bleibt = /^#(melden|stoerung)-/.test(location.hash) && !offen; // über einen QR-Code gekommen: Die Meldung schreibt, wer sich jetzt anmeldet
+  try { await api('abmelden'); } catch {}
+  if (!bleibt) geheZu('liste');
+  abgemeldet('');
+  if (vergessen) zeigeVergessen(vergessen);
+}
+
+/* Fingerabdruck oder Gesicht. Gemerkt wird je Benutzer nur eine Kennung auf diesem Gerät, der Abdruck selbst verlässt das Gerät nie. */
+const zuText = b => btoa(String.fromCharCode(...new Uint8Array(b))), vonText = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const fingerId = () => lager.hole('finger', {})[stand.ich.id] || '';
+const fingerMoeglich = async () => { try { return ALS_APP && !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } };
+const geprueft = daten => !!(new Uint8Array(daten)[32] & 4); // das Gerät bestätigt, dass es die Person geprüft hat
+async function fragFinger(vonSelbst) {
+  const id = standby && fingerId();
+  if (!id || fingerLaeuft || (vonSelbst && fingerGefragt)) return;
+  fingerGefragt = true;
+  const ab = fingerLaeuft = new AbortController(), f = $('#sperre .fehler'); f.textContent = '';
+  try {
+    const k = await navigator.credentials.get({ signal: ab.signal, publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, timeout: 60000,
+      userVerification: 'required', allowCredentials: [{ type: 'public-key', id: vonText(id), transports: ['internal'] }] } });
+    if (standby && k && zuText(k.rawId) === id && geprueft(k.response.authenticatorData)) return entsperrt();
+    throw new Error();
+  } catch { if (standby && !vonSelbst && !ab.signal.aborted) f.textContent = 'Das hat nicht geklappt. Bitte noch einmal versuchen oder die PIN eingeben.'; }
+  finally { if (fingerLaeuft === ab) fingerLaeuft = null; }
+}
+/* Einschalten verlangt die PIN: Sonst könnte jemand an einem offenen Gerät den eigenen Finger für einen fremden Zugang hinterlegen. */
+async function fingerEin() {
+  let hinweis = '';
+  while (Date.now() > fingerFrei) {
+    const pin = await fragePin(hinweis, 'Zum Einschalten fragt die App noch einmal nach Deiner PIN.');
+    if (pin === null) return;
+    try { await api('entsperren', { pin }); fingerFrei = Date.now() + 120000; } catch (e) { if (e.code !== 'PIN') throw e; hinweis = e.message; }
+  }
+  const ich = stand.ich; let k;
+  try {
+    k = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Haken dran', id: location.hostname }, timeout: 60000,
+      user: { id: new TextEncoder().encode(ich.id), name: ich.name, displayName: ich.name }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, attestation: 'none' } });
+  } catch { throw new Error('Das Gerät hat nicht bestätigt. Tippe bitte noch einmal auf „Einschalten“.'); }
+  lager.setze('finger', { ...lager.hole('finger', {}), [ich.id]: zuText(k.rawId) }); fingerFrei = 0;
+  melde('Eingeschaltet. Aus dem Stand-by geht es jetzt auch mit Fingerabdruck oder Gesicht.');
+}
+function fingerAus() { const { [stand.ich.id]: weg, ...rest } = lager.hole('finger', {}); lager.setze('finger', rest); melde('Ausgeschaltet. Zum Entsperren gilt nur noch Deine PIN.'); }
+/* Einmal je Benutzer und Gerät darauf hinweisen, dass es bequemer geht */
+async function fingerTipp() {
+  const k = 'fingertipp-' + stand.ich.id;
+  if (fingerId() || lager.hole(k, false) || !await fingerMoeglich()) return;
+  lager.setze(k, true);
+  melde('Auf Deinem eigenen Gerät geht das auch mit Fingerabdruck oder Gesicht.', 'Einrichten', () => geheZu('konto'));
+}
+
 /* ---------- Liste ---------- */
 const FILTER = { tag: 'Heute', meine: 'Meine', von: 'Von mir', offen: 'Alle offenen', alle: 'Alle' };
 function zeichne() {
-  if (!stand || istExtern()) return;
+  if (!stand || standby || istExtern()) return;
   $('#anmeldung').hidden = $('#extern').hidden = true; $('#anmeldung').innerHTML = '';
   $('#arbeit').hidden = $('#kontoknopf').hidden = false;
   $('#kontoknopf').textContent = stand.ich.name;
@@ -769,7 +906,7 @@ addEventListener('hashchange', () => {
   if (istNeuePin()) return zeigeNeuePin();
   if (istExtern()) return zeigeExtern();
   if (!$('#extern').hidden) { $('#extern').hidden = true; return start(); }
-  if (stand) { zeichneBlatt(); zeichneListe(); }
+  if (stand && !standby) { zeichneBlatt(); zeichneListe(); }
 });
 
 const teilHinweis = (an, teile, grund) => !an ? '' : `<p class="vor" id="a-teilgrund" style="margin-top:8px"><b>Nur zum Teil erledigt</b> (${teile.filter(x => x.ok).length} von ${teile.length} Teilaufgaben)${grund ? ': ' + esc(grund) : ''}</p>`;

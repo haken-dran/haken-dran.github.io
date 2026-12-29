@@ -71,6 +71,13 @@ form{display:grid;gap:18px}label,.feld{display:grid;gap:6px;font-weight:600}labe
 #meldung{position:fixed;z-index:9;left:50%;translate:-50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--toast);color:var(--toasttext);border-radius:12px;padding:6px 8px 6px 18px;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 32px);min-height:52px;box-shadow:var(--tief)}
 #meldung button{background:none;text-decoration:underline}
 dialog{border:0;border-radius:16px;padding:24px;max-width:min(440px,calc(100% - 32px));background:var(--bg);color:var(--ink);box-shadow:var(--tief)}dialog::backdrop{background:#0a101acc}
+/* Stand-by: füllt das ganze Fenster und verbirgt alles dahinter, auch beim Drucken */
+html.standby body>*:not(#sperre){visibility:hidden!important}
+#sperre{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0;padding:0 0 24px;background:var(--grund);overflow:auto}#sperre::backdrop{background:var(--grund)}
+.sperrkopf{background:linear-gradient(120deg,#153f80,#1c4f9c 60%,#2a66bd);color:#fff;padding:calc(28px + env(safe-area-inset-top,0px)) 24px 24px;display:grid;justify-items:center;gap:6px}
+.sperrkopf .logo{font-size:36px;font-weight:700;line-height:1.05}.sperrkopf .logo svg{display:block;height:1.8em;width:auto;max-width:100%;overflow:visible}.sperrkopf .spruch{justify-content:center}
+#s-form{width:calc(100% - 32px);max-width:440px;margin:24px auto 0;background:var(--bg);border-radius:16px;box-shadow:var(--schatten);padding:28px 24px}
+.sperrfuss{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;border-top:1px solid var(--linie);padding-top:14px}
 #frage .reihe{justify-content:flex-end}#frage label{margin-top:14px}#frage textarea{min-height:84px}
 .nachr{width:100%;border-collapse:collapse}.nachr th{font-weight:400;text-align:start;padding:4px 0}.nachr thead th{font-weight:600}.nachr thead th+th,.nachr td{width:64px;text-align:center}.nachr tbody tr{border-top:1px solid var(--linie)}.nachr th .klein{display:block}.nachr td{padding:0}.nachr td label{display:grid;place-items:center;min-height:44px;margin:0}.nachr input{width:22px;height:22px;accent-color:var(--blau)}
 #pushhinweis{margin-top:12px}#pushhinweis .reihe{margin:10px 0 0}#grossbild{max-width:96%;padding:10px;text-align:center}#grossbild img{max-width:100%;max-height:calc(var(--hoch,100vh)*.8);display:block;margin:0 auto 10px;border-radius:8px}

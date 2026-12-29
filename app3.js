@@ -239,6 +239,8 @@ function zeigeEinstellungen() {
     <p class="klein" style="margin-top:-10px">Die Morgenübersicht nennt, was am nächsten Tag fällig wird. Wird eine Aufgabe überfällig, erfährt es einmal, wer sie eingetragen hat. Ist ein Termin mit Uhrzeit 15 Minuten vorbei, geht zusätzlich eine Push-Nachricht an die Zuständigen und an den Ersteller.</p>
     <label class="schalter"><input type="checkbox" id="es-mail" ${es.tagesmail === false ? '' : 'checked'}>Tägliche E-Mail an die Administratoren</label>
     <p class="klein" style="margin-top:-10px">Sie kommt morgens und nur dann, wenn Aufgaben seit mindestens drei Tagen überfällig sind oder eine Wartung ansteht.</p>
+    <h3 class="abschnitt" style="margin-top:6px">Stand-by</h3>
+    <label>App sperren nach<small>Gerechnet ab der letzten Bedienung, auf allen Geräten. Danach entsperrt man mit der PIN oder, wo eingeschaltet, mit Fingerabdruck oder Gesicht.</small><select id="es-sperre"><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option></select></label>
     <h3 class="abschnitt" style="margin-top:6px">QR-Codes und Etiketten</h3>
     <label>Text unter dem Namen des Ortes<input id="es-qrtext" maxlength="60" value="${esc(es.qrText || STANDARD.qrText)}"></label>
     <label>Zusatzzeile<small>Zum Beispiel der Name der Klinik. Leer lassen für keine.</small><input id="es-qrzusatz" maxlength="40" value="${esc(es.qrZusatz)}"></label>
@@ -247,12 +249,12 @@ function zeigeEinstellungen() {
     <p class="klein" style="margin-top:-10px">Gelöscht werden auch Beschreibung, Notiz und Rückfragen der Fahrt. Dass sie stattfand, wann und wer gefahren ist, bleibt stehen.</p>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Speichern</button></form>
     ${DEMO ? '' : `<section class="abschnitt"><h3>Sicherungskopie</h3><p class="klein">Einmal pro Woche legt der Server eine Kopie aller Daten in Google Drive ab, im Ordner „Haken dran Sicherungen“. Die letzten acht bleiben erhalten. ${sich ? 'Letzte Kopie: ' + esc(tag(sich)) + '.' : 'Noch keine Kopie vorhanden, die erste entsteht am nächsten Morgen.'}</p></section>`}`;
-  $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0);
+  $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0); $('#es-sperre').value = String(es.sperreNach || 15);
   $('#einstform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#einstform .fehler'); f.textContent = ''; k.disabled = true;
     try {
       await api('einstellungenSpeichern', { bereiche: $('#es-bereiche').value.split('\n'), schnell: $('#es-schnell').value.split('\n'), tagesmail: $('#es-mail').checked,
-        morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value, erinnern: $('#es-erinnern').checked, appName: $('#es-name').value });
+        morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value, erinnern: $('#es-erinnern').checked, sperreNach: +$('#es-sperre').value, appName: $('#es-name').value });
       melde('Einstellungen gespeichert.'); if (sicht === 'einstellungen') zeigeEinstellungen();
     } catch (x) { f.textContent = x.message; k.disabled = false; }
   };
@@ -420,8 +422,8 @@ function zeigeInstallHilfe() {
 const APP_DATEIEN = ['./', 'index.html', 'style.css', 'anzeige.js', 'version.js', 'config.js', 'kern.js', 'demo.js', 'qr.js', 'app1.js', 'app2.js', 'app3.js', 'sw.js', 'manifest.webmanifest'];
 let neueVersion = '', letztePruefung = 0;
 // Niemals mitten in einer Eingabe neu laden
-const tipptGerade = () => !!formular || !!document.querySelector('dialog[open], #k-form form') || Object.values(entwuerfe).some(w => w.text.trim()) ||
-  /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || [...document.querySelectorAll('#anmeldung input, #extern input, #extern textarea')].some(i => i.value);
+const tipptGerade = () => !!formular || !!document.querySelector('dialog[open]:not(#sperre), #k-form form') || Object.values(entwuerfe).some(w => w.text.trim()) ||
+  (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && (document.activeElement.id !== 's-pin' || !!document.activeElement.value)) || [...document.querySelectorAll('#anmeldung input, #extern input, #extern textarea')].some(i => i.value);
 async function pruefeUpdate(art) {
   if (!ALS_APP || !VERSION) return;
   letztePruefung = Date.now();
@@ -466,7 +468,7 @@ function start() {
   if (istExtern()) return zeigeExtern();
   if (istZugang()) return nutzeZugang();
   if (istNeuePin()) return zeigeNeuePin();
-  if (token && stand) { zeichne(); abgleich(); }
+  if (token && stand) { if (pruefeStandby()) zurueckInApp(); else { zeichne(); abgleich(); } }
   else if (token) api('sync', {}).catch(e => { if (token && !$('#pinpflicht')) abgemeldet(e.message); });
   else abgemeldet('');
 }
