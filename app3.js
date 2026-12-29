@@ -232,7 +232,7 @@ function zeigeEinstellungen() {
     <label>Schnellmeldungen<small>Häufige Mängel, die sich beim Eintragen mit einem Tipp auswählen lassen. Eine je Zeile, höchstens ${MAX_SCHNELL}. Sie lassen sich auch direkt beim Eintragen bearbeiten.</small><textarea id="es-schnell" style="min-height:160px">${esc(es.schnell.join('\n'))}</textarea></label>
     <label>Name der App<small>Steht oben im Kopf, auf den Zugangszetteln und in den Nachrichten. Mit „Haken dran“ zeigt der Kopf das gezeichnete Logo, ein anderer Name steht dort als Text.</small><input id="es-name" maxlength="30" value="${esc(es.appName || 'Haken dran')}"></label>
     <h3 class="abschnitt" style="margin-top:6px">Benachrichtigungen</h3>
-    <label>Hausmeister benachrichtigen<small>Gilt für Meldungen ohne eigene Zuweisung. Wem eine Aufgabe zugewiesen wird, der erfährt es immer.</small><select id="es-neu"><option value="alle">Bei jeder neuen Meldung</option><option value="dringend">Nur bei dringenden Meldungen</option></select></label>
+    <label>Hausmeister benachrichtigen<small>Gilt für Meldungen ohne eigene Zuweisung. Wem eine Aufgabe zugewiesen wird, der erfährt es unabhängig davon. Was jeder Einzelne per E-Mail oder Push bekommt, steht beim Benutzer.</small><select id="es-neu"><option value="alle">Bei jeder neuen Meldung</option><option value="dringend">Nur bei dringenden Meldungen</option></select></label>
     <label class="schalter"><input type="checkbox" id="es-morgens" ${es.morgens === false ? '' : 'checked'}>Morgenübersicht für alle, die Aufgaben erledigen</label>
     <p class="klein" style="margin-top:-10px">Montags bis freitags am Morgen, wenn heute etwas fällig, überfällig oder dringend ist. Jeder bekommt nur die eigenen Aufgaben.</p>
     <label class="schalter"><input type="checkbox" id="es-erinnern" ${es.erinnern === false ? '' : 'checked'}>An Fristen erinnern</label>
@@ -285,7 +285,7 @@ function exportTabelle(aufgaben) {
   const zeilen = aufgaben.map(a => {
     const zu = a.status === 'erledigt', rund = (a.punkte || []).length > 0, fr = frist_(a, zu ? ortsTag(a.erledigtAm) : '', heute());
     return [a.titel, a.ort, etageVon(a), a.bereich, zu ? 'Erledigt' : zustandText(a) || 'Offen', a.dringend ? 'ja' : 'nein', datum(a.faellig), a.uhrzeit, a.fahrt?.von, a.fahrt?.nach, rhythmus(a.wiederholung), fuerName(a), wer(a.erstelltVon), zeit(a.erstelltAm),
-      zu ? wer(a.erledigtVon) : '', zeit(a.erledigtAm), fristText(fr, true), zu ? String(Math.round((Date.parse(a.erledigtAm) - Date.parse(a.erstelltAm)) / 864e4) / 10).replace('.', ',') : '', a.erledigtNotiz,
+      zu ? wer(a.erledigtVon) : '', zeit(a.erledigtAm), fristText(fr, true), zu ? String(Math.round((Date.parse(a.erledigtAm) - Date.parse(a.erstelltAm)) / 864e4) / 10).replace('.', ',') : '', [teilweise(a) && 'Nur zum Teil erledigt' + (a.teilGrund ? ': ' + a.teilGrund : ''), a.erledigtNotiz].filter(Boolean).join('. '),
       rund && zu ? (a.ergebnis || []).filter(x => !x.ok).length : '', a.fragen || 0, stand.anlagen.find(x => x.id === a.anlageId)?.name, a.externName, a.beschreibung];
   });
   return [kopfzeile, ...zeilen].map(z => z.map(zelle).join(';')).join('\r\n') + '\r\n';
@@ -377,10 +377,11 @@ async function zeigeExtern() {
   $('#x-kamera').onchange = $('#x-datei').onchange = async e => { await nimmFotos(e.target, fotos, 2); zeigeMini($('#x-fotos'), fotos); };
   $('#externform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#externform .fehler'), fehlt = teile.filter(x => !x.ok).length; f.textContent = '';
-    if (fehlt && !await frage(`Noch ${fehlt === 1 ? '1 Teilaufgabe' : fehlt + ' Teilaufgaben'} offen. Trotzdem als fertig melden?`, 'Als fertig melden', true)) return;
+    let grund = '';
+    if (fehlt) { grund = await frageOffen(teile, 'fertig'); if (grund === null) return; }
     k.disabled = true;
     try {
-      const x = await ruf({ aktion: 'externMelden', link, name: $('#x-name').value, notiz: $('#x-notiz').value, fotos }, 90);
+      const x = await ruf({ aktion: 'externMelden', link, name: $('#x-name').value, notiz: $('#x-notiz').value, grund, fotos }, 90);
       if (!x.ok) throw new Error(x.fehler);
       w.innerHTML = '<h2>Vielen Dank</h2><p style="margin-top:10px">Die Meldung ist angekommen. Der Hausmeister prüft die Arbeit und schließt die Aufgabe ab.</p>';
     } catch (y) { f.textContent = y.message; k.disabled = false; }

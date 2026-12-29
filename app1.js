@@ -150,12 +150,12 @@ async function sichereSchlange() { await speicher.setze('schlange', schlange.map
 async function inSchlange(eintrag) { schlange.push(eintrag); await sichereSchlange(); }
 async function ausSchlange(id) { schlange = schlange.filter(x => x.id !== id); await sichereSchlange(); if (stand) zeichneListe(); }
 /* Was ohne Netz erledigt oder am Status geändert wurde, zeigt die App schon vor der Übertragung an */
-const VORHER = ['status', 'erledigtVon', 'erledigtAm', 'erledigtNotiz', 'ergebnis', 'zustand', 'zustandText', 'vorgemerkt'];
+const VORHER = ['status', 'erledigtVon', 'erledigtAm', 'erledigtNotiz', 'teilGrund', 'ergebnis', 'zustand', 'zustandText', 'vorgemerkt'];
 function vormerken() {
   for (const x of meine()) {
     const a = !x.unterwegs && x.aufgabe && stand.aufgaben.find(y => y.id === x.aufgabe);
     if (!a || a.status !== 'offen') continue;
-    if (x.art === 'erledigt') Object.assign(a, { status: 'erledigt', erledigtVon: stand.ich.id, erledigtAm: x.req.am, erledigtNotiz: x.req.notiz || '', ergebnis: x.req.ergebnis || [], zustand: '', zustandText: '', vorgemerkt: true });
+    if (x.art === 'erledigt') Object.assign(a, { status: 'erledigt', erledigtVon: stand.ich.id, erledigtAm: x.req.am, erledigtNotiz: x.req.notiz || '', teilGrund: x.req.grund || '', ergebnis: x.req.ergebnis || [], zustand: '', zustandText: '', vorgemerkt: true });
     if (x.art === 'zustand') Object.assign(a, { zustand: x.req.zustand, zustandText: x.req.text || '', vorgemerkt: true });
   }
 }
@@ -297,8 +297,9 @@ function melde(text, knopf, tun) {
   if (knopf) { m.lastChild.textContent = knopf; m.lastChild.onclick = () => { m.hidden = true; tun(); }; }
   uhrMeldung = setTimeout(() => m.hidden = true, knopf ? 8000 : 4500);
 }
-function frage(text, ja, harmlos) {
-  const d = $('#frage'), k = $('[value=ja]', d); $('p', d).textContent = text; k.textContent = ja; k.className = harmlos ? 'knopf' : 'gefahr'; d.returnValue = 'nein'; d.showModal();
+function frage(text, ja, harmlos, feld) {
+  const d = $('#frage'), l = $('label', d); l.hidden = feld === undefined; $('textarea', d).value = feld || '';
+  const k = $('[value=ja]', d); $('p', d).textContent = text; k.textContent = ja; k.className = harmlos ? 'knopf' : 'gefahr'; d.returnValue = 'nein'; d.showModal();
   return new Promise(f => d.addEventListener('close', () => f(d.returnValue === 'ja'), { once: true }));
 }
 $('#frage').addEventListener('click', e => { if (e.target.value) $('#frage').close(e.target.value); });
@@ -321,6 +322,12 @@ $('#hilfeknopf').onclick = () => {
 };
 $('.hilfekopf button').onclick = () => $('#hilfe').close();
 $('#info button').onclick = () => $('#info').close();
+/* Blieben Teilaufgaben offen: nachfragen und Platz für den Grund bieten. Ergebnis: der Text (auch leer) oder null bei Abbruch. */
+async function frageOffen(teile, wort, bisher) {
+  const o = teile.filter(x => !x.ok), n = o.length, namen = o.slice(0, 5).map(x => x.t).join(', ') + (n > 5 ? ` und ${n - 5} weitere` : '');
+  return await frage(`Noch ${n === 1 ? '1 Teilaufgabe' : n + ' Teilaufgaben'} offen: ${namen}. Trotzdem als ${wort} melden?`, `Als ${wort} melden`, true, bisher || '') ? $('#frage textarea').value.trim() : null;
+}
+const teilweise = a => a.status === 'erledigt' && (a.teile || []).some(x => !x.ok);
 /* Fragt die eigene PIN in einem Fenster ab. Ergebnis: die PIN oder null bei Abbruch. */
 const PIN_ADMIN = 'Diese Änderung betrifft einen Administrator-Zugang. Zur Sicherheit fragt die App dafür noch einmal nach Deiner PIN.';
 function fragePin(hinweis, wozu) {
@@ -588,6 +595,7 @@ function zeichneListe() {
     k.setAttribute('aria-pressed', !nurUngelesen && f === filter);
   });
 
+  zeigePushHinweis();
   const mitNeuen = stand.aufgaben.filter(a => neueFragen(a)), u = $('#ungelesen');
   if (!mitNeuen.length) nurUngelesen = false;
   u.hidden = !mitNeuen.length;
@@ -648,7 +656,7 @@ function zeile(a) {
   const infos = [[a.ort && ic('ort') + esc(a.ort)], [strecke(a) && ic('ort') + esc(strecke(a))], [!zu && a.faellig && ic('zeit') + esc(terminKurz(a)), spaet ? 'spaet' : ''], [a.wiederholung && ic('wdh') + esc(rhythmus(a.wiederholung))],
     [rund && `Rundgang mit ${rund} Punkten`], [teile.length && `${teile.filter(x => x.ok).length} von ${teile.length} Teilaufgaben`], [n && (n === 1 ? '1 Rückfrage' : n + ' Rückfragen')]].filter(x => x[0]).map(([t, k]) => `<span${k ? ` class="${k}"` : ''}>${t}</span>`);
   const bild = vorschauFoto(a), fragen = !zu && darfFragen(a) ? `<button type="button" class="zweit fragen" data-fragen="${esc(a.id)}" aria-label="Rückfrage zu ${esc(a.titel)}">${ic('frage')}Rückfrage</button>` : '';
-  const marken = (a.dringend && !zu ? '<span class="marke">Dringend</span>' : '') + (a.art === 'fahrt' ? '<span class="marke ruhig">Fahrdienst</span>' : '') + (zs ? `<span class="marke ruhig">${esc(zs)}</span>` : '') + (a.vorgemerkt ? '<span class="marke ruhig">Wird noch gesendet</span>' : '') +
+  const marken = (a.dringend && !zu ? '<span class="marke">Dringend</span>' : '') + (teilweise(a) ? '<span class="marke ruhig">Teilweise erledigt</span>' : '') + (a.art === 'fahrt' ? '<span class="marke ruhig">Fahrdienst</span>' : '') + (zs ? `<span class="marke ruhig">${esc(zs)}</span>` : '') + (a.vorgemerkt ? '<span class="marke ruhig">Wird noch gesendet</span>' : '') +
     (neu ? `<span class="marke">${a.erstelltVon === stand.ich.id ? 'Neue Rückfrage' : 'Neue Nachricht'}</span>` : '');
   const haken = zu ? `<span class="haken zu"><i>${HAKEN}</i></span>` : !darf(a) ? ''
     : rund ? `<a class="haken" href="#aufgabe-${esc(a.id)}" aria-label="Rundgang ${esc(a.titel)} öffnen"><i></i></a>`
@@ -683,7 +691,7 @@ function raeumeAuf(id) {
 }
 const erledige = (id, knopf) => mitKnopf(knopf, async () => {
   const a = finde(id), daten = { id }, ab = abschluss[id], teilOffen = (a.teile || []).filter(x => !x.ok).length;
-  if (teilOffen && !await frage(`Noch ${teilOffen === 1 ? '1 Teilaufgabe' : teilOffen + ' Teilaufgaben'} offen. Trotzdem als erledigt melden?`, 'Erledigt melden', true)) return;
+  if (teilOffen) { const g = await frageOffen(a.teile, 'erledigt', a.externGrund); if (g === null) return; daten.grund = g; }
   if ((a.punkte || []).length) daten.ergebnis = (pruefung[id] || []).map((x, i) => ({ ok: x.ok, notiz: merk[`p${i}-${id}`] || '' }));
   else if (ab) { daten.notiz = merk['notiz-' + id] || ''; daten.fotos = ab.fotos; }
   const kreis = knopf?.classList.contains('haken') ? knopf : null;
@@ -743,6 +751,7 @@ addEventListener('hashchange', () => {
   if (stand) { zeichneBlatt(); zeichneListe(); }
 });
 
+const teilHinweis = (an, teile, grund) => !an ? '' : `<p class="vor" id="a-teilgrund" style="margin-top:8px"><b>Nur zum Teil erledigt</b> (${teile.filter(x => x.ok).length} von ${teile.length} Teilaufgaben)${grund ? ': ' + esc(grund) : ''}</p>`;
 const vonFirma = x => x.ok && x.firma && !istExtern() ? ' <span class="klein">von der Firma</span>' : '';
 /* Teilaufgabe nur zum Ansehen: offen mit leerem, erledigt mit gesetztem Haken */
 const teilZeile = x => `<li class="${x.ok ? 'ok' : ''}"><span class="zeichen" role="img" aria-label="${x.ok ? 'Erledigt' : 'Offen'}">${x.ok ? HAKEN : ''}</span><span><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span>${vonFirma(x)}</span></li>`;
@@ -804,9 +813,9 @@ function zeigeAufgabe(a, neu) {
     (a.art !== 'fahrt' && !a.vorgemerkt ? `<button type="button" class="zweit" data-tun="kopie" title="Mit denselben Angaben noch einmal eintragen">${ic('kopie')}Kopieren</button>` : '') +
     (ich.rolle === 'admin' || (!zu && eigen) ? `<button type="button" class="zweit rot" data-tun="loeschen">${ic('muell')}Löschen</button>` : '');
   const html = zurueck() + `<h2>${esc(a.titel)}</h2>${marken ? `<p class="marken" style="margin-top:8px">${marken}</p>` : ''}
-    ${zu ? `<div class="erledigt"><strong>Erledigt</strong><br>${esc(stempel(a.erledigtAm))}<br>von ${esc(wer(a.erledigtVon))}${a.vorgemerkt ? '<p class="klein" style="margin-top:8px">Noch nicht übertragen. Die Meldung wird gesendet, sobald wieder Netz da ist.</p>' : ''}${a.erledigtNotiz ? `<p class="vor" style="margin-top:8px">${esc(a.erledigtNotiz)}</p>` : ''}${!a.vorgemerkt && (ich.rolle === 'admin' || a.erledigtVon === ich.id) ? '<div class="reihe nichtdrucken"><button type="button" class="zweit" data-tun="oeffnen">Wieder öffnen</button></div>' : ''}</div>${bilder(a.erledigtFotos, 'Foto der Erledigung')}` : ''}
+    ${zu ? `<div class="erledigt"><strong>Erledigt</strong><br>${esc(stempel(a.erledigtAm))}<br>von ${esc(wer(a.erledigtVon))}${a.vorgemerkt ? '<p class="klein" style="margin-top:8px">Noch nicht übertragen. Die Meldung wird gesendet, sobald wieder Netz da ist.</p>' : ''}${teilHinweis(teilweise(a), a.teile, a.teilGrund)}${a.erledigtNotiz ? `<p class="vor" style="margin-top:8px">${esc(a.erledigtNotiz)}</p>` : ''}${!a.vorgemerkt && (ich.rolle === 'admin' || a.erledigtVon === ich.id) ? '<div class="reihe nichtdrucken"><button type="button" class="zweit" data-tun="oeffnen">Wieder öffnen</button></div>' : ''}</div>${bilder(a.erledigtFotos, 'Foto der Erledigung')}` : ''}
     ${zu && punkte.length ? `<ol class="punkte fertig">${punkte.map((t, i) => `<li><span>${esc(t)}</span><strong class="${erg[i]?.ok ? 'gut' : 'schlecht'}">${erg[i]?.ok ? 'In Ordnung' : 'Mangel'}</strong>${erg[i]?.notiz ? `<span class="klein">${esc(erg[i].notiz)}</span>` : ''}</li>`).join('')}</ol>` : ''}
-    ${a.externAm ? `<div class="erledigt fremd"><strong>${esc(a.externName)} meldet: fertig</strong><br>${esc(stempel(a.externAm))}${a.externNotiz ? `<p class="vor" style="margin-top:8px">${esc(a.externNotiz)}</p>` : ''}</div>${bilder(a.externFotos, 'Foto der Firma')}` : ''}
+    ${a.externAm ? `<div class="erledigt fremd"><strong>${esc(a.externName)} meldet: fertig</strong><br>${esc(stempel(a.externAm))}${a.externGrund ? `<p class="vor" style="margin-top:8px"><b>Nicht alles erledigt:</b> ${esc(a.externGrund)}</p>` : ''}${a.externNotiz ? `<p class="vor" style="margin-top:8px">${esc(a.externNotiz)}</p>` : ''}</div>${bilder(a.externFotos, 'Foto der Firma')}` : ''}
     ${fahrt}${a.beschreibung ? `<p class="vor block">${esc(a.beschreibung)}</p>` : ''}${teilListe}${bilder(a.fotos, 'Foto')}
     <dl>${a.ort ? `<dt>Ort</dt><dd>${esc(a.ort)}${ort && ort.etage !== a.ort ? `, ${esc(ort.etage)}` : ''}</dd>` : ''}${a.bereich ? `<dt>Bereich</dt><dd>${esc(a.bereich)}</dd>` : ''}
     <dt>Termin</dt><dd>${spaet ? '<span class="schlecht">' : '<span>'}${esc(zu && a.faellig ? tag(a.faellig) + (a.uhrzeit ? ', ' + a.uhrzeit + ' Uhr' : '') : termin(a))}</span>${!zu && a.uhrzeit ? ' <button type="button" class="linkknopf" data-tun="kalender" style="min-height:0;margin-left:6px">In den Kalender eintragen</button>' : ''}</dd>${a.wiederholung ? `<dt>Wiederholung</dt><dd>${esc(rhythmus(a.wiederholung))}</dd>` : ''}

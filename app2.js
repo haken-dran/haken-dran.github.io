@@ -338,7 +338,8 @@ function zeigeKonto() {
   b.innerHTML = zurueck() + `<div class="profil"><span class="rund" aria-hidden="true">${esc(((kurz[0] || '') + (kurz.length > 1 ? kurz.at(-1) : '')).toUpperCase())}</span>
     <div><h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}${ich.ausfuehrend && ich.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}</p></div><button type="button" class="zweit" id="k-ab">${ic('aus')}Abmelden</button></div>
     ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}">${ic(m[0])}<span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
-    <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${stand.ich.rolle === 'hausmeister' ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : stand.ich.ausfuehrend ? 'Du bekommst eine Nachricht, wenn Dir eine Aufgabe zugewiesen wird, und zu Rückfragen und Antworten.' : intern() ? 'Du bekommst eine Nachricht zu Rückfragen und Antworten und wenn Deine Meldung erledigt ist.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Über die Adresse lässt sich auch eine vergessene PIN neu festlegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
+    <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>Für Nachrichten und um eine vergessene PIN neu festzulegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div>
+      <form id="k-nachr" style="margin-top:18px">${nachrFelder(ich)}<button class="knopf" style="justify-self:start">Auswahl speichern</button></form></section>
     ${ich.ausfuehrend ? `<section class="abschnitt" id="k-abw"><h3>Abwesenheit</h3><form id="k-abwform">
       <p class="klein">Bist Du im Urlaub oder krank, warnt die App beim Zuweisen. Deine Vertretung ist in dieser Zeit für Deine Aufgaben mit zuständig und wird benachrichtigt.</p>
       ${abwFelder('k', stand.benutzer.find(n => n.id === ich.id) || {}, ich.id)}
@@ -358,6 +359,8 @@ function zeigeKonto() {
   if ($('#k-update')) $('#k-update').onclick = e => mitKnopf(e.target, () => pruefeUpdate('manuell'));
   $('#k-ab').onclick = e => mitKnopf(e.target, async () => { try { await api('abmelden'); } finally { geheZu('liste'); abgemeldet(''); } });
   $('#k-mail').onsubmit = e => { e.preventDefault(); mitKnopf(e.submitter, async () => { await apiMitPin('mailAendern', { email: $('#k-email').value }); melde('E-Mail-Einstellung gespeichert.'); }); };
+  nachrZeilen($('#k-nachr'), ich.rolle, ich.ausfuehrend);
+  $('#k-nachr').onsubmit = e => { e.preventDefault(); mitKnopf(e.submitter, async () => { await api('nachrichten', nachrWerte($('#k-nachr'))); melde('Auswahl gespeichert.'); }); };
   pinForm($('#k-pin'), () => { $('#k-pin').reset(); melde('Deine PIN ist geändert.'); });
   if ($('#k-abwform')) {
     const sende = (daten, text) => async e => { const f = $('#k-abwform .fehler'); f.textContent = ''; try { await api('abwesenheit', daten()); if (sicht === 'konto') zeigeKonto(); melde(text); } catch (x) { f.textContent = x.message; } };
@@ -393,6 +396,7 @@ function nutzerForm(n) {
     <label>E-Mail (optional)<small>Für Benachrichtigungen und für „PIN vergessen“</small><input id="n-mail" type="email" maxlength="120" autocomplete="off" value="${esc(n?.email)}"></label>
     <label class="schalter"><input type="checkbox" id="n-aus" ${n?.ausfuehrend ? 'checked' : ''}>Erledigt Aufgaben (Ausführende)</label>
     <p class="klein" id="n-aushinweis" style="margin-top:-8px"></p>
+    ${nachrFelder(n)}<p class="klein" style="margin-top:-6px">E-Mails kommen nur mit hinterlegter Adresse. ${PUSHTEXT}</p>
     ${n ? `<div id="n-abwfeld" style="display:grid;gap:14px">${abwFelder('n', n, n.id)}<p class="klein" style="margin-top:-8px">„bis“ leer lassen, wenn die Person da ist.</p></div>` : ''}
     ${n ? (n.aktiv ? '' : '<p class="klein" id="n-inaktiv"><b>Zurzeit inaktiv.</b> Eine Anmeldung ist nicht möglich.</p>')
       : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
@@ -408,6 +412,7 @@ function nutzerForm(n) {
     const hm = $('#n-rolle').value === 'hausmeister', k = $('#n-aus');
     if (hm) { k.dataset.wahl ??= k.checked ? '1' : ''; k.checked = true; } else if (k.dataset.wahl !== undefined) { k.checked = !!k.dataset.wahl; delete k.dataset.wahl; }
     k.disabled = hm;
+    nachrZeilen(w, $('#n-rolle').value, k.checked);
     if ($('#n-abwfeld')) $('#n-abwfeld').style.display = hm || k.checked ? 'grid' : 'none';
     $('#n-aushinweis').textContent = hm ? 'Der Hausmeister erledigt immer Aufgaben. Alles ohne eigene Zuweisung geht an ihn.' : 'Mit Haken lassen sich dieser Person Aufgaben zuweisen. Sie bekommt dafür die Ansichten „Heute“ und „Meine“.';
   };
@@ -417,7 +422,7 @@ function nutzerForm(n) {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; k.disabled = true;
     try {
       const r = await apiMitPin('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? n.aktiv : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked,
-        ...(n ? { abwVon: $('#n-abwvon').value, abwBis: $('#n-abwbis').value, vertretung: $('#n-vertretung').value } : {}) } });
+        ...nachrWerte(w), ...(n ? {} : { pushWunsch: pushGewaehlt(w) }), ...(n ? { abwVon: $('#n-abwvon').value, abwBis: $('#n-abwbis').value, vertretung: $('#n-vertretung').value } : {}) } });
       if (r.pin) return zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Benutzer angelegt');
       if (sicht === 'benutzer') zeigeBenutzer();
       melde('Benutzer gespeichert.');
@@ -467,14 +472,16 @@ function nutzerVieleForm() {
     <label>Namen<small>Ein Name je Zeile, zum Beispiel aus einer Liste kopiert. Höchstens 100 auf einmal.</small><textarea id="nv-namen" required autocomplete="off" style="min-height:160px"></textarea></label>
     <label>Rolle für alle<select id="nv-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
     <label class="schalter"><input type="checkbox" id="nv-aus">Erledigen Aufgaben (Ausführende)</label>
+    ${nachrFelder()}<p class="klein" style="margin-top:-6px">Gilt für alle, die hier angelegt werden. E-Mails kommen erst, wenn eine Adresse eingetragen ist. ${PUSHTEXT}</p>
     <p class="klein">Jeder bekommt eine eigene zufällige Start-PIN. Die Zettel mit den PINs werden danach einmal angezeigt und lassen sich drucken.</p>
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Anlegen</button><button type="button" class="zweit" id="nv-ab">Abbrechen</button></div></form>`;
+  $('#nv-rolle').onchange = $('#nv-aus').onchange = () => nachrZeilen(w, $('#nv-rolle').value, $('#nv-aus').checked); $('#nv-rolle').onchange();
   $('#nv-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w), namen = $('#nv-namen').value.split('\n').map(x => x.trim()).filter(Boolean); f.textContent = '';
     if (namen.length > 100) { f.textContent = `Das sind ${namen.length} Namen. Bitte höchstens 100 auf einmal.`; return; }
     k.disabled = true; k.textContent = 'Wird angelegt';
-    try { const r = await apiMitPin('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
+    try { const r = await apiMitPin('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked, ...nachrWerte(w), pushWunsch: pushGewaehlt(w) }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
     catch (x) { f.textContent = x.message; k.disabled = false; k.textContent = 'Anlegen'; }
   };
   $('#nv-namen').focus();
@@ -491,6 +498,33 @@ function zeigeZugaenge(neu, gab, titel) {
       <dl><dt>Name</dt><dd>${esc(n.name)}</dd><dt>Start-PIN</dt><dd><b>${esc(n.pin)}</b></dd></dl><span class="klein">Bei der ersten Anmeldung legst Du Deine eigene PIN fest.</span></div></div>`).join('')}</div>`;
   $('#z-zurueck').onclick = zeigeBenutzer;
 }
+/* Auswahl der Nachrichten: eine Zeile je Art, je ein Kästchen für E-Mail und Push. Es erscheint nur, was zur Rolle passt. */
+const NACHR = [['aufgaben', 'Neue Aufgaben und Termine', 'auch Änderungen und Übergaben', 'aus'], ['stand', 'Stand eigener Meldungen', 'erledigt oder wartet auf etwas'], ['fragen', 'Rückfragen und Antworten', ''],
+  ['fristen', 'Eigene Meldung überfällig', ''], ['morgen', 'Morgenübersicht', 'was heute ansteht', 'aus'], ['firma', 'Fremdfirma meldet fertig', '', 'intern'], ['tages', 'Tagesübersicht', 'lange Überfälliges und Wartungen', 'admin']];
+const nachrFelder = u => `<table class="nachr"><thead><tr><th scope="col">Nachrichten</th><th scope="col">E-Mail</th><th scope="col">Push</th></tr></thead><tbody>${NACHR.map(([k, t, s, wer]) => `<tr data-wer="${wer || ''}"><th scope="row">${t}${s ? `<span class="klein">${s}</span>` : ''}</th>${[['ohneMail', 'E-Mail'], ['ohnePush', 'Push']].map(([w, n]) =>
+  `<td>${k === 'tages' && w === 'ohnePush' ? '' : `<label><input type="checkbox" data-n="${w}" value="${k}" aria-label="${t} per ${n}" ${(u?.[w] || []).includes(k) ? '' : 'checked'}></label>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const nachrZeilen = (w, rolle, aus) => w.querySelectorAll('.nachr [data-wer]').forEach(z => { const r = z.dataset.wer; z.hidden = r === 'aus' ? !(aus || rolle === 'hausmeister') : r === 'intern' ? rolle === 'mitarbeiter' : r === 'admin' ? rolle !== 'admin' : false; });
+// Gemeldet wird, was abgewählt ist; „pushWunsch“ heißt: Mindestens eine sichtbare Art soll als Push kommen
+const nachrWerte = w => { const l = [...w.querySelectorAll('.nachr input')], aus = k => l.filter(x => x.dataset.n === k && !x.checked).map(x => x.value); return { ohneMail: aus('ohneMail'), ohnePush: aus('ohnePush') }; };
+const pushGewaehlt = w => [...w.querySelectorAll('.nachr tr:not([hidden]) [data-n=ohnePush]')].some(x => x.checked);
+const PUSHTEXT = 'Push muss jeder auf dem eigenen Gerät einmal einschalten, das lässt sich nicht aus der Ferne tun. Die App bietet es nach der ersten Anmeldung an.';
+async function pushEin() {
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Benachrichtigungen sind für diese App gesperrt. Bitte in den Einstellungen des Geräts erlauben.');
+  const key = Uint8Array.from(atob(stand.pushKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const neu = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await api('pushAn', { endpoint: neu.endpoint });
+  stand.ich.pushWunsch = false; zeigePushHinweis();
+  melde('Push-Nachrichten sind eingeschaltet.');
+}
+/* Hat der Administrator beim Anlegen Push vorgesehen, bietet die Liste das Einschalten an, bis es geschehen oder abgelehnt ist */
+function zeigePushHinweis() {
+  const h = $('#pushhinweis'), geht = 'PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window;
+  h.hidden = !(stand.ich.pushWunsch && ALS_APP && stand.pushKey && geht);
+  if (h.hidden || h.dataset.an) return;
+  h.dataset.an = '1';
+  $('.knopf', h).onclick = e => mitKnopf(e.target, pushEin);
+  $('.zweit', h).onclick = e => mitKnopf(e.target, async () => { await api('nachrichten', { pushWunsch: false }); melde('In Ordnung. Einschalten geht jederzeit unter Deinem Namen.'); });
+}
 async function zeigePush() {
   const w = $('#k-push');
   if (!w || !ALS_APP || !stand.pushKey) return;
@@ -504,13 +538,7 @@ async function zeigePush() {
   w.innerHTML = `<p class="klein" style="margin-bottom:8px">${abo ? 'Push-Nachrichten sind auf diesem Gerät eingeschaltet.' : 'Neues für Dich sofort auf diesem Gerät anzeigen, auch wenn die App geschlossen ist.'}</p><button type="button" class="zweit" id="k-pushknopf">${abo ? 'Push ausschalten' : 'Push einschalten'}</button>`;
   $('#k-pushknopf').onclick = e => mitKnopf(e.target, async () => {
     if (abo) { await api('pushAus', { endpoint: abo.endpoint }); await abo.unsubscribe(); melde('Push-Nachrichten sind ausgeschaltet.'); }
-    else {
-      if (await Notification.requestPermission() !== 'granted') throw new Error('Benachrichtigungen sind für diese App gesperrt. Bitte in den Einstellungen des Geräts erlauben.');
-      const key = Uint8Array.from(atob(stand.pushKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-      const neu = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-      await api('pushAn', { endpoint: neu.endpoint });
-      melde('Push-Nachrichten sind eingeschaltet.');
-    }
+    else await pushEin();
     zeigePush();
   });
 }

@@ -38,12 +38,13 @@
       <a href="#neu" class="knopf" id="neuknopf">Aufgabe eintragen</a>
     </div>
     <button type="button" id="ungelesen" hidden></button>
+    <div id="pushhinweis" class="kasten" hidden><p>Du kannst Neues als Push-Nachricht auf dieses Gerät bekommen.</p><div class="reihe"><button type="button" class="knopf">Push einschalten</button><button type="button" class="zweit">Nein danke</button></div></div>
     <div id="liste"></div>
   </section>
   <aside id="blatt" aria-label="Details"></aside>
 </main>
 <div id="meldung" role="status" aria-live="polite" hidden></div>
-<dialog id="frage"><p></p><div class="reihe"><button type="button" class="zweit" value="nein">Abbrechen</button><button type="button" class="gefahr" value="ja"></button></div></dialog>
+<dialog id="frage"><p></p><label hidden>Hinweis (optional)<small>Warum konnte nicht alles erledigt werden?</small><textarea maxlength="500"></textarea></label><div class="reihe"><button type="button" class="zweit" value="nein">Abbrechen</button><button type="button" class="gefahr" value="ja"></button></div></dialog>
 <dialog id="info"><div></div><div class="reihe"><button type="button" class="knopf">Schließen</button></div></dialog>
 <dialog id="hilfe" aria-label="Handbuch"><div class="hilfekopf"><strong>Handbuch</strong><button type="button" class="knopf">Schließen</button></div><iframe title="Handbuch"></iframe></dialog>
 <dialog id="grossbild"><img alt="Foto zur Aufgabe"><button type="button" class="knopf">Schließen</button></dialog>
