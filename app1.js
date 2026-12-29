@@ -126,6 +126,20 @@ async function abgleich() {
   try { await api('sync', { rev: stand.rev }); sendeSchlange(); } catch {} finally { laeuft = false; }
 }
 setInterval(abgleich, 45000);
+/* Wird ein Termin überfällig, während die App offen ist: Zeile färben, einmal hinweisen und fünf Sekunden vibrieren, wo das Gerät es kann.
+   Der Browser lässt Vibration erst zu, wenn die Seite einmal berührt wurde; bis dahin versucht die App es weiter. */
+let spaetStand = '';
+function pruefeTermine() {
+  if (!stand || document.hidden || istExtern() || $('#arbeit').hidden) return;
+  const h = heute(), l = stand.aufgaben.filter(a => terminSpaet(a, h, uhrJetzt())), k = a => a.id + ' ' + a.faellig + ' ' + a.uhrzeit, jetzt = l.map(k).join();
+  if (jetzt !== spaetStand) { spaetStand = jetzt; zeichneListe(); }
+  const war = lager.hole('spaet', []), neu = l.filter(a => a.faellig === h && (zustaendig(a) || a.erstelltVon === stand.ich.id) && !war.includes(k(a)));
+  if (!neu.length || (stand.ich.ohnePush || []).includes('fristen')) return;
+  if (navigator.vibrate && !navigator.vibrate(5000)) return;
+  lager.setze('spaet', war.concat(neu.map(k)).slice(-50));
+  melde(neu.length === 1 ? `Überfällig: ${neu[0].titel}, ${neu[0].uhrzeit} Uhr` : `${neu.length} Termine sind überfällig.`);
+}
+setInterval(pruefeTermine, 15000);
 document.addEventListener('visibilitychange', abgleich);
 addEventListener('online', abgleich);
 
@@ -200,6 +214,7 @@ async function sendeSchlange() {
 
 /* ---------- Datum und Text ---------- */
 const TZ = 'Europe/Berlin';
+const uhrJetzt = () => new Date().toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 const heute = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
 const tag = s => new Date(s + 'T12:00:00Z').toLocaleDateString('de-DE', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 const stempel = iso => {
@@ -657,17 +672,17 @@ function zeichneListe() {
 const hakt = () => stand.ich.rolle !== 'mitarbeiter' || !!stand.ich.ausfuehrend;
 function zeile(a) {
   const neu = neueFragen(a), zu = a.status === 'erledigt', n = fragenZu(a.id).length, rund = (a.punkte || []).length, zs = zu ? '' : zustandText(a), teile = a.teile || [];
-  const spaet = !zu && a.faellig && a.faellig < heute();
+  const spaet = !zu && a.faellig && (a.faellig < heute() || terminSpaet(a, heute(), uhrJetzt()));
   // Angaben unter dem Titel: wo, wann, wie oft, dann der Rest. Fotos zeigt das Vorschaubild, „Ohne Termin“ sagt schon die Überschrift.
   const infos = [[a.ort && ic('ort') + esc(a.ort)], [strecke(a) && ic('ort') + esc(strecke(a))], [!zu && a.faellig && ic('zeit') + esc(terminKurz(a)), spaet ? 'spaet' : ''], [a.wiederholung && ic('wdh') + esc(rhythmus(a.wiederholung))],
     [rund && `Rundgang mit ${rund} Punkten`], [teile.length && `${teile.filter(x => x.ok).length} von ${teile.length} Teilaufgaben`], [n && (n === 1 ? '1 Rückfrage' : n + ' Rückfragen')]].filter(x => x[0]).map(([t, k]) => `<span${k ? ` class="${k}"` : ''}>${t}</span>`);
   const bild = vorschauFoto(a), fragen = !zu && darfFragen(a) ? `<button type="button" class="zweit fragen" data-fragen="${esc(a.id)}" aria-label="Rückfrage zu ${esc(a.titel)}">${ic('frage')}Rückfrage</button>` : '';
-  const marken = (a.dringend && !zu ? '<span class="marke">Dringend</span>' : '') + (teilweise(a) ? '<span class="marke ruhig">Teilweise erledigt</span>' : '') + (a.art === 'fahrt' ? '<span class="marke ruhig">Fahrdienst</span>' : '') + (zs ? `<span class="marke ruhig">${esc(zs)}</span>` : '') + (a.vorgemerkt ? '<span class="marke ruhig">Wird noch gesendet</span>' : '') +
+  const marken = (a.dringend && !zu ? '<span class="marke">Dringend</span>' : '') + (spaet ? '<span class="marke">Überfällig</span>' : '') + (teilweise(a) ? '<span class="marke ruhig">Teilweise erledigt</span>' : '') + (a.art === 'fahrt' ? '<span class="marke ruhig">Fahrdienst</span>' : '') + (zs ? `<span class="marke ruhig">${esc(zs)}</span>` : '') + (a.vorgemerkt ? '<span class="marke ruhig">Wird noch gesendet</span>' : '') +
     (neu ? `<span class="marke">${a.erstelltVon === stand.ich.id ? 'Neue Rückfrage' : 'Neue Nachricht'}</span>` : '');
   const haken = zu ? `<span class="haken zu"><i>${HAKEN}</i></span>` : !darf(a) ? ''
     : rund ? `<a class="haken" href="#aufgabe-${esc(a.id)}" aria-label="Rundgang ${esc(a.titel)} öffnen"><i></i></a>`
     : `<button type="button" class="haken" data-erledigen="${esc(a.id)}" aria-label="${esc(a.titel)} als erledigt melden"><i>${HAKEN}</i></button>`;
-  return `<li class="zeile${sicht === 'aufgabe-' + a.id ? ' aktiv' : ''}${haken || hakt() ? '' : ' ohne'}">${haken}<a class="haupt" href="#aufgabe-${esc(a.id)}"${sicht === 'aufgabe-' + a.id ? ' aria-current="true"' : ''}><strong>${esc(a.titel)}</strong>${marken ? `<span class="marken">${marken}</span>` : ''}${infos.length ? `<span class="klein infos">${infos.join('')}</span>` : ''}</a>` +
+  return `<li class="zeile${sicht === 'aufgabe-' + a.id ? ' aktiv' : ''}${haken || hakt() ? '' : ' ohne'}${spaet ? ' gelb' : ''}">${haken}<a class="haupt" href="#aufgabe-${esc(a.id)}"${sicht === 'aufgabe-' + a.id ? ' aria-current="true"' : ''}><strong>${esc(a.titel)}</strong>${marken ? `<span class="marken">${marken}</span>` : ''}${infos.length ? `<span class="klein infos">${infos.join('')}</span>` : ''}</a>` +
     (bild ? `<button type="button" class="vorschau" data-vorschau="${esc(bild)}" aria-label="Foto zu ${esc(a.titel)} vergrößern">${vorschau[bild] ? `<img alt="" src="${vorschau[bild]}">` : ''}</button>` : '') +
     `<div class="fuss" data-auf="${esc(a.id)}">` + (zu ? `<span class="fertig">Erledigt ${esc(stempel(a.erledigtAm))}, ${esc(wer(a.erledigtVon))}</span>` : `<span class="klein">Von ${esc(wer(a.erstelltVon))}${a.fuer ? ' · Für ' + (a.fuer === stand.ich.id ? 'Dich' : esc(wer(a.fuer))) : ''}</span>`) + fragen + '</div></li>';
 }
@@ -812,7 +827,7 @@ function zeigeAufgabe(a, neu) {
     : `<section class="block kasten" id="fahrtblock"><h3>Fahrdienst</h3><dl><dt>Wann</dt><dd><strong>${esc(zu ? tag(a.faellig) + ', ' + a.uhrzeit + ' Uhr' : termin(a))}</strong></dd>${ft.gast ? `<dt>Fahrgast</dt><dd>${esc(ft.gast)}</dd>` : ''}<dt>Abholen bei</dt><dd>${esc(ft.von)}${weg(ft.von)}</dd>
       ${ft.nach ? `<dt>Bringen nach</dt><dd>${esc(ft.nach)}${weg(ft.nach)}</dd>` : ''}${ft.tel ? `<dt>Telefon</dt><dd><a href="tel:${esc(ft.tel.replace(/[^0-9+]/g, ''))}">${esc(ft.tel)}</a></dd>` : ''}</dl>
       <p class="klein" style="margin-top:10px">Sichtbar nur für ${a.fuer ? esc(wer(a.fuer)) : 'den Hausmeister'}, Administratoren und ${esc(wer(a.erstelltVon))}.</p></section>`;
-  const spaet = !zu && a.faellig && a.faellig < heute();
+  const spaet = !zu && a.faellig && (a.faellig < heute() || terminSpaet(a, heute(), uhrJetzt()));
   const marken = zu ? '' : (a.dringend ? '<span class="marke">Dringend</span>' : '') + (spaet ? '<span class="marke">Überfällig</span>' : '') + (zs ? `<span class="marke ruhig">${esc(zs)}</span>` : '');
   // Unten, was die Aufgabe selbst betrifft: ändern, als Vorlage nehmen, löschen
   const unten = (!zu && eigen ? `<a class="knopf zweit" href="#bearbeiten-${esc(id)}">${ic('stift')}Bearbeiten</a>` : '') +

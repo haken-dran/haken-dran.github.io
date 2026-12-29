@@ -236,7 +236,7 @@ function zeigeEinstellungen() {
     <label class="schalter"><input type="checkbox" id="es-morgens" ${es.morgens === false ? '' : 'checked'}>Morgenübersicht für alle, die Aufgaben erledigen</label>
     <p class="klein" style="margin-top:-10px">Montags bis freitags am Morgen, wenn heute etwas fällig, überfällig oder dringend ist. Jeder bekommt nur die eigenen Aufgaben.</p>
     <label class="schalter"><input type="checkbox" id="es-erinnern" ${es.erinnern === false ? '' : 'checked'}>An Fristen erinnern</label>
-    <p class="klein" style="margin-top:-10px">Die Morgenübersicht nennt, was am nächsten Tag fällig wird. Wird eine Aufgabe überfällig, erfährt es einmal, wer sie eingetragen hat.</p>
+    <p class="klein" style="margin-top:-10px">Die Morgenübersicht nennt, was am nächsten Tag fällig wird. Wird eine Aufgabe überfällig, erfährt es einmal, wer sie eingetragen hat. Ist ein Termin mit Uhrzeit 15 Minuten vorbei, geht zusätzlich eine Push-Nachricht an die Zuständigen und an den Ersteller.</p>
     <label class="schalter"><input type="checkbox" id="es-mail" ${es.tagesmail === false ? '' : 'checked'}>Tägliche E-Mail an die Administratoren</label>
     <p class="klein" style="margin-top:-10px">Sie kommt morgens und nur dann, wenn Aufgaben seit mindestens drei Tagen überfällig sind oder eine Wartung ansteht.</p>
     <h3 class="abschnitt" style="margin-top:6px">QR-Codes und Etiketten</h3>

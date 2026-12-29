@@ -7,19 +7,19 @@
   --grund:#f0f3f8;--bg:#fff;--flaeche:#e8eef6;--flaeche2:#dbe4f0;--sanft:#f5f7fb;
   --ink:#14202f;--matt:#526073;--linie:#d6deea;--rand:#8494a9;
   --blau:#1c4f9c;--blau2:#163f7e;--link:#1c4f9c;--fokus:#2a66bd;--hof:#2a66bd38;
-  --rot:#c03312;--ok:#176a45;--warn:#ffe3d6;--warntext:#8a270f;--okflaeche:#dff3e8;--eigen:#d9e6fa;
+  --rot:#c03312;--ok:#176a45;--warn:#ffe3d6;--warntext:#8a270f;--okflaeche:#dff3e8;--eigen:#d9e6fa;--gelb:#fff3bf;
   --toast:#14202f;--toasttext:#fff;--schatten:0 1px 2px #14203014,0 1px 6px #1420300d;--tief:0 10px 34px #14203038}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){
   --grund:#0b1017;--bg:#141b26;--flaeche:#1f2937;--flaeche2:#2a3648;--sanft:#19212d;
   --ink:#eaf0f8;--matt:#a5b2c4;--linie:#2a3545;--rand:#5d6d83;
   --link:#8fbaff;--fokus:#8fbaff;--hof:#8fbaff45;
-  --rot:#ff9478;--ok:#74d3a4;--warn:#57301f;--warntext:#ffd0c0;--okflaeche:#173b2b;--eigen:#213a5e;
+  --rot:#ff9478;--ok:#74d3a4;--warn:#57301f;--warntext:#ffd0c0;--okflaeche:#173b2b;--eigen:#213a5e;--gelb:#40360f;
   --toast:#eaf0f8;--toasttext:#14202f;--schatten:0 1px 2px #0008;--tief:0 10px 34px #000b}}
 :root[data-theme=dark]{
   --grund:#0b1017;--bg:#141b26;--flaeche:#1f2937;--flaeche2:#2a3648;--sanft:#19212d;
   --ink:#eaf0f8;--matt:#a5b2c4;--linie:#2a3545;--rand:#5d6d83;
   --link:#8fbaff;--fokus:#8fbaff;--hof:#8fbaff45;
-  --rot:#ff9478;--ok:#74d3a4;--warn:#57301f;--warntext:#ffd0c0;--okflaeche:#173b2b;--eigen:#213a5e;
+  --rot:#ff9478;--ok:#74d3a4;--warn:#57301f;--warntext:#ffd0c0;--okflaeche:#173b2b;--eigen:#213a5e;--gelb:#40360f;
   --toast:#eaf0f8;--toasttext:#14202f;--schatten:0 1px 2px #0008;--tief:0 10px 34px #000b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -124,7 +124,8 @@ body:has(#extern:not([hidden])) #hilfeknopf{display:none}
 .zeile:last-child{border-bottom:0}
 .zeile.ohne{grid-template-columns:14px minmax(0,1fr) auto}
 .zeile.aktiv{background:var(--eigen)}
-@media(hover:hover){.zeile:not(.aktiv):hover{background:var(--sanft)}}
+.zeile.gelb{background:var(--gelb)}.zeile.gelb.aktiv{box-shadow:inset 4px 0 0 var(--blau)}
+@media(hover:hover){.zeile:not(.aktiv):not(.gelb):hover{background:var(--sanft)}}
 .zeile>.haupt{grid-area:haupt;color:inherit;text-decoration:none;padding:12px 12px 3px 0;display:grid;gap:3px;align-content:start}
 .zeile strong{overflow-wrap:anywhere;hyphens:auto;line-height:1.3}
 .infos{display:flex;flex-wrap:wrap;gap:1px 12px}.infos span{display:inline-flex;align-items:center;gap:4px}.infos .ic{width:14px;height:14px;opacity:.8}

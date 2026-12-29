@@ -500,7 +500,7 @@ function zeigeZugaenge(neu, gab, titel) {
 }
 /* Auswahl der Nachrichten: eine Zeile je Art, je ein Kästchen für E-Mail und Push. Es erscheint nur, was zur Rolle passt. */
 const NACHR = [['aufgaben', 'Neue Aufgaben und Termine', 'auch Änderungen und Übergaben', 'aus'], ['stand', 'Stand eigener Meldungen', 'erledigt oder wartet auf etwas'], ['fragen', 'Rückfragen und Antworten', ''],
-  ['fristen', 'Eigene Meldung überfällig', ''], ['morgen', 'Morgenübersicht', 'was heute ansteht', 'aus'], ['firma', 'Fremdfirma meldet fertig', '', 'intern'], ['tages', 'Tagesübersicht', 'lange Überfälliges und Wartungen', 'admin']];
+  ['fristen', 'Überfälliges', 'Termine und eigene Meldungen'], ['morgen', 'Morgenübersicht', 'was heute ansteht', 'aus'], ['firma', 'Fremdfirma meldet fertig', '', 'intern'], ['tages', 'Tagesübersicht', 'lange Überfälliges und Wartungen', 'admin']];
 const nachrFelder = u => `<table class="nachr"><thead><tr><th scope="col">Nachrichten</th><th scope="col">E-Mail</th><th scope="col">Push</th></tr></thead><tbody>${NACHR.map(([k, t, s, wer]) => `<tr data-wer="${wer || ''}"><th scope="row">${t}${s ? `<span class="klein">${s}</span>` : ''}</th>${[['ohneMail', 'E-Mail'], ['ohnePush', 'Push']].map(([w, n]) =>
   `<td>${k === 'tages' && w === 'ohnePush' ? '' : `<label><input type="checkbox" data-n="${w}" value="${k}" aria-label="${t} per ${n}" ${(u?.[w] || []).includes(k) ? '' : 'checked'}></label>`}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const nachrZeilen = (w, rolle, aus) => w.querySelectorAll('.nachr [data-wer]').forEach(z => { const r = z.dataset.wer; z.hidden = r === 'aus' ? !(aus || rolle === 'hausmeister') : r === 'intern' ? rolle === 'mitarbeiter' : r === 'admin' ? rolle !== 'admin' : false; });
