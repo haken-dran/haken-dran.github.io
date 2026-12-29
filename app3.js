@@ -164,7 +164,7 @@ function zeigeQr(id) {
   const karte = x => `<div class="qrkarte"><div class="qrbild">${qrBild(x.adresse)}</div><div class="qrtext"><strong>${esc(x.name)}</strong><span>${esc(x.text)}</span>${zusatz ? `<small>${esc(zusatz)}</small>` : ''}</div></div>`;
   qrDruck(f);
   $('#blatt').innerHTML = kopf(l.length === 1 ? 'QR-Code' : 'QR-Codes', e.zurueck) + (l.length ? `<div class="nichtdrucken">
-    <div class="zwei"><label>Format<select id="qr-format">${QR_FORMATE.map(x => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label>
+    <div class="zwei eng" style="grid-template-columns:minmax(0,1fr) 128px"><label>Format<select id="qr-format">${QR_FORMATE.map(x => `<option value="${x[0]}">${x[1]}</option>`).join('')}</select></label>
     <label>Anzahl je Code<input id="qr-anzahl" type="number" inputmode="numeric" min="1" max="10" value="${anzahl}"></label></div>
     <p class="klein" style="margin:8px 0 12px">${f[2] ? 'Druckt ohne Druckdialog über das Programm DYMO Connect. Das geht an dem PC, an dem der LabelWriter hängt.' : 'Die Vorschau zeigt die Codes in Druckgröße.'}${f[0] === 'a4-klein' ? ' Bei dieser Größe muss das Handy zum Scannen nah heran.' : ''} Den Text unter dem Namen und eine Zusatzzeile legst Du in den Einstellungen fest.</p>
     ${f[2] ? `<label id="dymo-wahl" hidden style="margin-bottom:12px">Drucker<select id="dymo-drucker"></select></label>
@@ -231,7 +231,7 @@ function zeigeEinstellungen() {
     <label>Bereiche<small>Ein Bereich je Zeile, zum Beispiel Klinik, Labor oder Fuhrpark. Danach lässt sich die Liste filtern.</small><textarea id="es-bereiche" style="min-height:130px">${esc(es.bereiche.join('\n'))}</textarea></label>
     <label>Schnellmeldungen<small>Häufige Mängel, die sich beim Eintragen mit einem Tipp auswählen lassen. Eine je Zeile, höchstens ${MAX_SCHNELL}. Sie lassen sich auch direkt beim Eintragen bearbeiten.</small><textarea id="es-schnell" style="min-height:160px">${esc(es.schnell.join('\n'))}</textarea></label>
     <label>Name der App<small>Steht oben im Kopf, auf den Zugangszetteln und in den Nachrichten. Mit „Haken dran“ zeigt der Kopf das gezeichnete Logo, ein anderer Name steht dort als Text.</small><input id="es-name" maxlength="30" value="${esc(es.appName || 'Haken dran')}"></label>
-    <h3 style="margin-top:10px">Benachrichtigungen</h3>
+    <h3 class="abschnitt" style="margin-top:6px">Benachrichtigungen</h3>
     <label>Hausmeister benachrichtigen<small>Gilt für Meldungen ohne eigene Zuweisung. Wem eine Aufgabe zugewiesen wird, der erfährt es immer.</small><select id="es-neu"><option value="alle">Bei jeder neuen Meldung</option><option value="dringend">Nur bei dringenden Meldungen</option></select></label>
     <label class="schalter"><input type="checkbox" id="es-morgens" ${es.morgens === false ? '' : 'checked'}>Morgenübersicht für alle, die Aufgaben erledigen</label>
     <p class="klein" style="margin-top:-10px">Montags bis freitags am Morgen, wenn heute etwas fällig, überfällig oder dringend ist. Jeder bekommt nur die eigenen Aufgaben.</p>
@@ -239,10 +239,10 @@ function zeigeEinstellungen() {
     <p class="klein" style="margin-top:-10px">Die Morgenübersicht nennt, was am nächsten Tag fällig wird. Wird eine Aufgabe überfällig, erfährt es einmal, wer sie eingetragen hat.</p>
     <label class="schalter"><input type="checkbox" id="es-mail" ${es.tagesmail === false ? '' : 'checked'}>Tägliche E-Mail an die Administratoren</label>
     <p class="klein" style="margin-top:-10px">Sie kommt morgens und nur dann, wenn Aufgaben seit mindestens drei Tagen überfällig sind oder eine Wartung ansteht.</p>
-    <h3 style="margin-top:10px">QR-Codes und Etiketten</h3>
+    <h3 class="abschnitt" style="margin-top:6px">QR-Codes und Etiketten</h3>
     <label>Text unter dem Namen des Ortes<input id="es-qrtext" maxlength="60" value="${esc(es.qrText || STANDARD.qrText)}"></label>
     <label>Zusatzzeile<small>Zum Beispiel der Name der Klinik. Leer lassen für keine.</small><input id="es-qrzusatz" maxlength="40" value="${esc(es.qrZusatz)}"></label>
-    <h3 style="margin-top:10px">Fahrdienste</h3>
+    <h3 class="abschnitt" style="margin-top:6px">Fahrdienste</h3>
     <label>Angaben zu Fahrgast, Adressen und Telefon<select id="es-fahrt"><option value="0">Behalten</option><option value="30">30 Tage nach der Fahrt löschen</option><option value="90">90 Tage nach der Fahrt löschen</option></select></label>
     <p class="klein" style="margin-top:-10px">Gelöscht werden auch Beschreibung, Notiz und Rückfragen der Fahrt. Dass sie stattfand, wann und wer gefahren ist, bleibt stehen.</p>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Speichern</button></form>
@@ -253,7 +253,7 @@ function zeigeEinstellungen() {
     try {
       await api('einstellungenSpeichern', { bereiche: $('#es-bereiche').value.split('\n'), schnell: $('#es-schnell').value.split('\n'), tagesmail: $('#es-mail').checked,
         morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value, erinnern: $('#es-erinnern').checked, appName: $('#es-name').value });
-      melde('Einstellungen gespeichert.'); zeigeEinstellungen();
+      melde('Einstellungen gespeichert.'); if (sicht === 'einstellungen') zeigeEinstellungen();
     } catch (x) { f.textContent = x.message; k.disabled = false; }
   };
 }
@@ -264,7 +264,7 @@ function zeigeExport() {
   const h = heute();
   $('#blatt').innerHTML = kopf('Export für Excel', 'konto') + `<form id="exportform">
     <p>Alle Aufgaben, die im Zeitraum gemeldet oder erledigt wurden, als Tabelle. Die Datei lässt sich mit Excel öffnen.</p>
-    <div class="zwei"><label>Von<input type="date" id="x-von" required value="${esc(merk.exVon || h.slice(0, 8) + '01')}"></label><label>Bis<input type="date" id="x-bis" required value="${esc(merk.exBis || h)}"></label></div>
+    <div class="zwei eng"><label>Von<input type="date" id="x-von" required value="${esc(merk.exVon || h.slice(0, 8) + '01')}"></label><label>Bis<input type="date" id="x-bis" required value="${esc(merk.exBis || h)}"></label></div>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Tabelle herunterladen</button></form>`;
   $('#exportform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#exportform .fehler'), von = merk.exVon = $('#x-von').value, bis = merk.exBis = $('#x-bis').value; f.textContent = ''; k.disabled = true;
@@ -349,7 +349,7 @@ async function zeigeExtern() {
     <form id="externform" class="abschnitt"><h3>Arbeit als fertig melden</h3>
     <label>Firma und Name<input id="x-name" maxlength="80" required autocomplete="organization"></label>
     <label>Was wurde gemacht?<textarea id="x-notiz" maxlength="1000"></textarea></label>
-    <div class="feld"><span>Fotos (höchstens 2)</span><div class="fotos" id="x-fotos" hidden></div><div class="reihe" style="margin-top:4px"><button type="button" class="zweit nurhandy" id="x-aufnehmen">Foto aufnehmen</button><button type="button" class="zweit" id="x-waehlen">Bild auswählen</button></div><input type="file" id="x-kamera" accept="image/*" capture="environment" hidden><input type="file" id="x-datei" accept="image/*" hidden></div>
+    <div class="feld"><span>Fotos (höchstens 2)</span><div class="fotos" id="x-fotos" hidden></div><div class="paar" style="margin-top:4px"><button type="button" class="zweit nurhandy" id="x-aufnehmen">${ic('kamera')}Foto aufnehmen</button><button type="button" class="zweit" id="x-waehlen">${ic('bild')}Bild auswählen</button></div><input type="file" id="x-kamera" accept="image/*" capture="environment" hidden><input type="file" id="x-datei" accept="image/*" hidden></div>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Als fertig melden</button></form>`}`;
   fuelleBilder(w, link);
   if (!a.offen) return;

@@ -143,12 +143,18 @@ function zeigeFormular(art, zielId) {
   const qrOrt = art === 'melden' ? stand.orte.find(o => o.id === zielId) : null;
   const stoer = art === 'stoerung' ? stand.anlagen.find(x => x.id === zielId) : null; // über den QR-Code an einer Anlage
   if (art === 'stoerung' && !stoer) { formular = null; b.innerHTML = zurueck() + '<p class="leer">Diese Anlage gibt es nicht mehr.</p>'; return; }
-  const f = formular = { id: a?.id || uuid(), neu: !a, basis: a?.geaendertAm, fotos: (a?.fotos || []).map(id => ({ id })), anlageId: stoer?.id || v.anlageId || '', wartung: !!v.wartung, arbeitet: 0, ortId: '', bereichFest: !!a };
+  const vFuer = v.fuer && leute().some(x => x.id === v.fuer) ? v.fuer : '', vorTeile = a?.teile?.map(x => x.t) || v.teile || [];
+  const f = formular = { id: a?.id || uuid(), neu: !a, basis: a?.geaendertAm, fotos: (a?.fotos || []).map(id => ({ id })), anlageId: stoer?.id || v.anlageId || '', wartung: !!v.wartung, arbeitet: 0, ortId: '', bereichFest: !!a || !!v.bereich, teileAuf: vorTeile.length > 0 };
   const w = a?.wiederholung, wahl = !w ? '' : w.n === 1 && w.einheit !== 'tage' ? w.einheit : 'frei', es = stand.einstellungen;
   const orte = [...new Set([...stand.orte.map(o => o.name), ...stand.aufgaben.map(x => x.ort).filter(Boolean)])].sort((x, y) => x.localeCompare(y, 'de'));
-  const bereiche = [...new Set([...es.bereiche, a?.bereich].filter(Boolean))], punkte = (a?.punkte || []).join('\n');
+  const bereiche = [...new Set([...es.bereiche, a?.bereich, v.bereich].filter(Boolean))], punkte = (a?.punkte || (intern() && v.punkte) || []).join('\n');
   const anlage = stand.anlagen.find(x => x.id === f.anlageId);
   const mitFahrt = !stoer && !qrOrt; // Fahrdienste gehören nicht zu einer Meldung an Ort oder Anlage
+  const mitFuer = !stoer && leute(a?.fuer).length > 0;
+  // Wer und in welchem Bereich: nebeneinander, wenn es beides gibt
+  const werWo = [mitFuer ? `<label>Zuständig<select id="f-fuer">${fuerWahl(a?.fuer || vFuer)}</select></label>` : '',
+    bereiche.length ? `<label>Bereich<select id="f-bereich"><option value="">Kein Bereich</option>${bereiche.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>` : ''].filter(Boolean);
+  // Reihenfolge: erst die Meldung selbst (was, wo, Beschreibung, Foto), dann die Planung (wer, wann, wie oft)
   b.innerHTML = zurueck('Abbrechen') + `<form id="aufgabenform"><h2 id="f-kopf">${a ? 'Aufgabe bearbeiten' : stoer ? 'Störung melden: ' + esc(stoer.name) : qrOrt ? 'Mangel melden' : 'Aufgabe eintragen'}</h2>
     ${mitFahrt ? `<label class="schalter"><input type="checkbox" id="f-fahrt" ${art === 'fahrt' || a?.art === 'fahrt' ? 'checked' : ''}>Fahrdienst: jemanden abholen oder bringen</label>` : ''}
     ${!a && !stoer ? '<div id="f-schnellfeld" class="feld" style="font-weight:400"></div>' : ''}
@@ -159,21 +165,23 @@ function zeigeFormular(art, zielId) {
       <label>Bringen nach<input id="f-nach" maxlength="160" autocomplete="off" value="${esc(a?.art === 'fahrt' ? ft.nach : 'Klinik')}"></label>
       <label>Telefon für Rückfragen unterwegs<input id="f-tel" type="tel" maxlength="40" autocomplete="off" value="${esc(ft.tel)}"></label>
       <p class="klein">Einen Fahrdienst sieht nur, wer dafür zuständig ist, dazu die Administratoren und wer ihn eingetragen hat. In E-Mails steht nur der Termin.</p></div>` : ''}
-    ${!stoer && leute(a?.fuer).length ? `<label>Zuständig<small>Wer soll es erledigen?</small><select id="f-fuer">${fuerWahl(a?.fuer || '')}</select><small id="f-abwhinweis" aria-live="polite" style="color:var(--warntext)"></small></label>` : ''}
     <label id="f-ortfeld">Ort<input id="f-ort" maxlength="120" list="orte" value="${esc(a?.ort ?? qrOrt?.name ?? stoer?.ort ?? v.ort)}"><datalist id="orte">${orte.map(o => `<option value="${esc(o)}">`).join('')}</datalist><small id="f-orthinweis" aria-live="polite"></small></label>
-    ${bereiche.length ? `<label>Bereich<select id="f-bereich"><option value="">Kein Bereich</option>${bereiche.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>` : ''}
-    <label>Beschreibung<textarea id="f-text" maxlength="2000">${esc(a?.beschreibung)}</textarea></label>
-    ${stoer ? '' : `<label id="f-teilfeld">Teilaufgaben (optional)<small>Eine je Zeile, zum einzelnen Abhaken. Zum Beispiel eine Einkaufsliste.</small><textarea id="f-teile" maxlength="4000" style="min-height:76px">${esc((a?.teile || []).map(x => x.t).join('\n'))}</textarea></label>`}
-    ${Sprache && ALS_APP ? '<button type="button" class="zweit" id="f-mic" style="justify-self:start;margin-top:-8px">Diktieren</button>' : ''}
+    <label>Beschreibung<textarea id="f-text" maxlength="2000">${esc(a?.beschreibung ?? v.beschreibung)}</textarea></label>
+    ${Sprache && ALS_APP ? `<button type="button" class="zweit" id="f-mic" style="justify-self:start;margin-top:-8px">${ic('mikro')}Diktieren</button>` : ''}
     <div class="feld"><span>Fotos</span><div class="fotos" id="f-fotos"></div>
-      <div class="reihe" style="margin-top:4px"><button type="button" class="zweit" id="nurhandy">Foto aufnehmen</button><button type="button" class="zweit" id="f-waehlen">Bild auswählen</button></div>
+      <div class="paar" style="margin-top:4px"><button type="button" class="zweit" id="nurhandy">${ic('kamera')}Foto aufnehmen</button><button type="button" class="zweit" id="f-waehlen">${ic('bild')}Bild auswählen</button></div>
       <input type="file" id="f-kamera" accept="image/*" capture="environment" hidden><input type="file" id="f-datei" accept="image/*" multiple hidden></div>
-    <div class="zwei"><label><span id="f-datumtext">Termin</span><input id="f-datum" type="date" value="${esc(a?.faellig ?? v.faellig)}"></label>
+    <label class="schalter"><input type="checkbox" id="f-dringend" ${a?.dringend ? 'checked' : ''}>Dringend</label>
+    <h3 class="abschnitt" style="margin-top:6px">${mitFuer ? 'Zuständig und Termin' : 'Termin'}</h3>
+    ${werWo.length ? `<div class="zwei eng">${werWo.join('')}</div>` : ''}${mitFuer ? '<p class="klein" id="f-abwhinweis" aria-live="polite" style="color:var(--warntext);margin-top:-10px"></p>' : ''}
+    <div class="zwei eng"><label><span id="f-datumtext">Termin</span><input id="f-datum" type="date" value="${esc(a?.faellig ?? v.faellig)}"></label>
     <label><span id="f-zeittext">Uhrzeit (optional)</span><input id="f-zeit" type="time" value="${esc(a?.uhrzeit)}"></label></div>
+    <div class="schnelltag" id="f-schnelltag" role="group" aria-label="Termin schnell wählen"><button type="button" class="zweit" data-tag="0">Heute</button><button type="button" class="zweit" data-tag="1">Morgen</button><button type="button" class="zweit" data-tag="7">In einer Woche</button></div>
     <p class="klein" id="f-terminhinweis" aria-live="polite" style="margin-top:-8px" hidden></p>
     <label>Wiederholung<select id="f-wdh"><option value="">Einmalig</option><option value="wochen">Wöchentlich</option><option value="monate">Monatlich</option><option value="frei">Eigener Zeitraum</option></select></label>
     <div class="serie" id="f-frei"><span>Alle</span><input id="f-n" type="number" inputmode="numeric" min="1" max="365" aria-label="Anzahl" value="${w?.n || 2}"><select id="f-einheit" aria-label="Einheit"><option value="tage">Tage</option><option value="wochen">Wochen</option><option value="monate">Monate</option></select></div>
-    <label class="schalter"><input type="checkbox" id="f-dringend" ${a?.dringend ? 'checked' : ''}>Dringend</label>
+    ${stoer ? '' : `<button type="button" class="linkknopf" id="f-teilauf" style="justify-self:start;margin:-8px 0">+ Teilaufgaben zum Abhaken</button>
+      <label id="f-teilfeld">Teilaufgaben<small>Eine je Zeile, zum einzelnen Abhaken. Zum Beispiel eine Einkaufsliste.</small><textarea id="f-teile" maxlength="4000" style="min-height:76px">${esc(vorTeile.join('\n'))}</textarea></label>`}
     ${intern() ? `<label class="schalter" id="f-rundwahl"><input type="checkbox" id="f-rund" ${punkte ? 'checked' : ''}>Rundgang mit Checkliste</label>
       <div id="f-rundfeld" class="kasten" style="display:grid;gap:14px"><label>Prüfpunkte<small>Ein Punkt je Zeile. Beim Rundgang wird jeder Punkt mit „In Ordnung“ oder „Mangel“ bewertet.</small><textarea id="f-punkte" maxlength="6000" style="min-height:130px">${esc(punkte)}</textarea></label>
       <label>Beispiel einfügen<select id="f-beispiel"><option value="">Auswählen</option>${Object.keys(RUNDGAENGE).map(n => `<option>${esc(n)}</option>`).join('')}</select></label></div>` : ''}
@@ -182,7 +190,14 @@ function zeigeFormular(art, zielId) {
     <button class="knopf" id="f-los">${a ? 'Änderungen speichern' : 'Aufgabe speichern'}</button></form>`;
   $('#f-wdh').value = wahl; $('#f-einheit').value = w?.einheit || 'wochen';
   const bw = $('#f-bereich');
-  if (bw) { bw.value = a?.bereich || qrOrt?.bereich || ''; bw.onchange = () => f.bereichFest = true; }
+  if (bw) { bw.value = a?.bereich || v.bereich || qrOrt?.bereich || ''; bw.onchange = () => f.bereichFest = true; }
+  // Teilaufgaben sind selten: Das Feld erscheint erst auf Wunsch (oder wenn es schon welche gibt)
+  const teilAnsicht = () => {
+    if (!$('#f-teilfeld')) return;
+    const passt = !istFahrt() && !$('#f-rund')?.checked;
+    $('#f-teilfeld').hidden = !passt || !f.teileAuf; $('#f-teilauf').hidden = !passt || f.teileAuf;
+  };
+  if ($('#f-teilauf')) $('#f-teilauf').onclick = () => { f.teileAuf = true; teilAnsicht(); $('#f-teile').focus(); };
   const istFahrt = () => !!$('#f-fahrt')?.checked;
   const serie = () => {
     const x = $('#f-wdh').value, fahrt = istFahrt(), zeit = $('#f-zeit').value;
@@ -199,8 +214,9 @@ function zeigeFormular(art, zielId) {
   };
   const fahrtAnsicht = () => {
     const fahrt = istFahrt(), aus = (sel, weg) => { const e = $(sel); if (e) e.hidden = weg; };
-    aus('#f-fahrtfeld', !fahrt); aus('#f-ortfeld', fahrt); aus('#f-rundwahl', fahrt); aus('#f-teilfeld', fahrt || !!$('#f-rund')?.checked);
+    aus('#f-fahrtfeld', !fahrt); aus('#f-ortfeld', fahrt); aus('#f-rundwahl', fahrt);
     if (fahrt && $('#f-rund')) { $('#f-rund').checked = false; $('#f-rundfeld').hidden = true; }
+    teilAnsicht();
     zeichneSchnell();
     if ($('#f-von')) $('#f-von').required = fahrt;
     $('#f-titel').required = !fahrt; $('#f-titel').placeholder = fahrt ? 'Fahrdienst' : '';
@@ -213,6 +229,7 @@ function zeigeFormular(art, zielId) {
   if ($('#f-fuer')) $('#f-fuer').onchange = abwAnsicht;
   abwAnsicht();
   $('#f-wdh').onchange = serie; $('#f-datum').oninput = $('#f-zeit').oninput = () => { serie(); terminHinweis(); abwAnsicht(); };
+  $('#f-schnelltag').onclick = e => { const k = e.target.closest('[data-tag]'); if (k) { $('#f-datum').value = terminNr(heute(), 'tage', 1, +k.dataset.tag); $('#f-datum').oninput(); } };
   if ($('#f-fahrt')) $('#f-fahrt').onchange = fahrtAnsicht;
   // Ort erkennen: Stockwerk und Bereich übernehmen, auf schon offene Meldungen hinweisen
   const ortHinweis = () => {
@@ -225,7 +242,7 @@ function zeigeFormular(art, zielId) {
   $('#f-ort').oninput = ortHinweis; ortHinweis();
   schnellModus = false; zeichneSchnell(); fahrtAnsicht();
   if ($('#f-rund')) {
-    const rund = () => { $('#f-rundfeld').hidden = !$('#f-rund').checked; if ($('#f-teilfeld')) $('#f-teilfeld').hidden = $('#f-rund').checked || istFahrt(); };
+    const rund = () => { $('#f-rundfeld').hidden = !$('#f-rund').checked; teilAnsicht(); };
     $('#f-rund').onchange = rund; rund();
     $('#f-beispiel').onchange = e => {
       const n = e.target.value; e.target.value = '';
@@ -234,8 +251,9 @@ function zeigeFormular(art, zielId) {
       if (!$('#f-titel').value) $('#f-titel').value = n;
     };
   }
-  if ($('#f-mic')) $('#f-mic').onclick = e => diktiere(e.target, ortHinweis);
+  if ($('#f-mic')) $('#f-mic').onclick = e => diktiere(e.currentTarget, ortHinweis);
   zeigeMini($('#f-fotos'), f.fotos);
+  if (v.kopie) melde('Angaben übernommen. Bitte prüfen und speichern.');
   $('#nurhandy').onclick = () => $('#f-kamera').click(); $('#f-waehlen').onclick = () => $('#f-datei').click();
   $('#f-kamera').onchange = $('#f-datei').onchange = async e => {
     f.arbeitet++;
@@ -273,7 +291,7 @@ function diktiere(knopf, ortHinweis) {
   let rec;
   try { rec = new Sprache(); } catch { melde('Diktieren steht auf diesem Gerät nicht zur Verfügung.'); return; }
   rec.lang = 'de-DE'; rec.interimResults = false;
-  knopf.disabled = true; knopf.textContent = 'Ich höre zu …';
+  knopf.disabled = true; knopf.innerHTML = ic('mikro') + 'Ich höre zu …';
   rec.onresult = e => {
     const t = [...e.results].map(r => r[0].transcript).join(' ').trim();
     if (!t || !$('#f-text')) return;
@@ -286,7 +304,7 @@ function diktiere(knopf, ortHinweis) {
     }
   };
   rec.onerror = e => melde(e.error === 'not-allowed' ? 'Das Mikrofon ist für diese App gesperrt.' : 'Das Diktat hat nicht geklappt. Bitte noch einmal versuchen.');
-  rec.onend = () => { knopf.disabled = false; knopf.textContent = 'Diktieren'; };
+  rec.onend = () => { knopf.disabled = false; knopf.innerHTML = ic('mikro') + 'Diktieren'; };
   try { rec.start(); } catch { rec.onend(); }
 }
 
@@ -302,8 +320,13 @@ function anzeigeHinweis() {
 /* Felder für Abwesenheit und Vertretung, auf der eigenen Seite (k) und beim Benutzer (n) */
 function abwFelder(vor, n, selbst) {
   const wahl = stand.benutzer.filter(b => b.aktiv && b.ausfuehrend && b.id !== selbst).sort((x, y) => x.name.localeCompare(y.name, 'de'));
-  return `<div class="zwei"><label>Abwesend von<input type="date" id="${vor}-abwvon" value="${esc(n.abwVon)}"></label><label>bis einschließlich<input type="date" id="${vor}-abwbis" value="${esc(n.abwBis)}"></label></div>
+  return `<div class="zwei eng"><label>Abwesend von<input type="date" id="${vor}-abwvon" value="${esc(n.abwVon)}"></label><label>bis einschließlich<input type="date" id="${vor}-abwbis" value="${esc(n.abwBis)}"></label></div>
     <label>Vertretung<select id="${vor}-vertretung"><option value="">Keine Vertretung</option>${wahl.map(b => `<option value="${esc(b.id)}"${b.id === n.vertretung ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`;
+}
+/* Darstellung hell oder dunkel: ohne eigene Wahl entscheidet das Gerät. Beim Start setzt anzeige.js die Wahl, noch bevor etwas zu sehen ist. */
+function setzeThema() {
+  const t = lager.hole('thema', ''), h = document.documentElement;
+  if (t === 'light' || t === 'dark') h.dataset.theme = t; else delete h.dataset.theme;
 }
 function zeigeKonto() {
   const b = $('#blatt'), ich = stand.ich, admin = ich.rolle === 'admin'; letztesBlatt = '';
@@ -311,8 +334,10 @@ function zeigeKonto() {
   const menue = [intern() && ['anlagen', 'Anlagen und Wartung', faellig ? (faellig === 1 ? '1 Wartung steht an' : faellig + ' Wartungen stehen an') : ''], admin && ['orte', 'Orte und QR-Codes', stand.orte.length ? (stand.orte.length === 1 ? '1 Ort' : stand.orte.length + ' Orte') : ''],
     admin && ['benutzer', 'Benutzer', (n => n.length ? `${stand.benutzer.filter(x => x.aktiv).length} aktiv, ${n.length} inaktiv` : stand.benutzer.filter(x => x.aktiv).length + ' angelegt')(stand.benutzer.filter(x => !x.aktiv && !x.geloescht))],
     admin && ['bericht', 'Auswertung', 'Monatsbericht'], admin && ['export', 'Export für Excel'], admin && ['einstellungen', 'Einstellungen'], admin && ['loeschen', 'Alte Daten löschen']].filter(Boolean);
-  b.innerHTML = zurueck() + `<h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}</p><div class="reihe"><button type="button" class="zweit" id="k-ab">Abmelden</button></div>
-    ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}"><span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
+  const kurz = ich.name.trim().split(/\s+/).map(t => t[0]).filter(Boolean), thema = lager.hole('thema', '');
+  b.innerHTML = zurueck() + `<div class="profil"><span class="rund" aria-hidden="true">${esc(((kurz[0] || '') + (kurz.length > 1 ? kurz.at(-1) : '')).toUpperCase())}</span>
+    <div><h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}${ich.ausfuehrend && ich.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}</p></div><button type="button" class="zweit" id="k-ab">${ic('aus')}Abmelden</button></div>
+    ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}">${ic(m[0])}<span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
     <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>${stand.ich.rolle === 'hausmeister' ? 'Du bekommst eine Nachricht bei neuen Meldungen, Rückfragen und Antworten.' : stand.ich.ausfuehrend ? 'Du bekommst eine Nachricht, wenn Dir eine Aufgabe zugewiesen wird, und zu Rückfragen und Antworten.' : intern() ? 'Du bekommst eine Nachricht zu Rückfragen und Antworten und wenn Deine Meldung erledigt ist.' : 'Du bekommst eine Nachricht, wenn Deine Meldung erledigt ist oder eine Rückfrage dazu eingeht.'} Über die Adresse lässt sich auch eine vergessene PIN neu festlegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div></section>
     ${ich.ausfuehrend ? `<section class="abschnitt" id="k-abw"><h3>Abwesenheit</h3><form id="k-abwform">
       <p class="klein">Bist Du im Urlaub oder krank, warnt die App beim Zuweisen. Deine Vertretung ist in dieser Zeit für Deine Aufgaben mit zuständig und wird benachrichtigt.</p>
@@ -320,14 +345,22 @@ function zeigeKonto() {
       <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Abwesenheit speichern</button>${stand.benutzer.find(n => n.id === ich.id)?.abwBis ? '<button type="button" class="zweit" id="k-abwende">Abwesenheit beenden</button>' : ''}</div></form></section>` : ''}
     <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form>
       <p class="klein" id="k-pinhilfe" style="margin-top:10px">Bisherige PIN vergessen? Abmelden und auf der Anmeldeseite „PIN vergessen?“ wählen, dafür muss oben eine E-Mail-Adresse gespeichert sein. ${admin ? 'Sonst kann ein anderer Administrator unter „Benutzer“ eine neue Start-PIN für Dich erzeugen.' : 'Sonst erzeugt ein Administrator eine neue Start-PIN für Dich.'}</p></section>
-    ${VERSION ? `<section class="abschnitt"><h3 style="margin-bottom:6px">App</h3><p class="klein">Version ${esc(VERSION)}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
+    ${VERSION ? `<section class="abschnitt"><h3>App</h3>
+      <div class="feld"><span id="k-thematext">Darstellung</span><div class="wahl" id="k-thema" role="group" aria-labelledby="k-thematext" style="justify-self:start">${[['', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(t => `<button type="button" data-thema="${t[0]}" aria-pressed="${thema === t[0]}">${t[1]}</button>`).join('')}</div>
+      <span class="klein">„Automatisch“ richtet sich nach der Einstellung des Geräts. Gilt nur auf diesem Gerät.</span></div>
+      <p class="klein" style="margin-top:16px">Version ${esc(VERSION)}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
+  if ($('#k-thema')) $('#k-thema').onclick = e => {
+    const k = e.target.closest('[data-thema]'); if (!k) return;
+    if (k.dataset.thema) lager.setze('thema', k.dataset.thema); else lager.weg('thema');
+    setzeThema(); zeigeKonto();
+  };
   if ($('#k-anzeige')) $('#k-anzeige').onclick = () => { if (hmAnzeige.anwenden().aktiv) lager.setze('ohneausgleich', true); else lager.weg('ohneausgleich'); hmAnzeige.anwenden(); zeigeKonto(); };
   if ($('#k-update')) $('#k-update').onclick = e => mitKnopf(e.target, () => pruefeUpdate('manuell'));
   $('#k-ab').onclick = e => mitKnopf(e.target, async () => { try { await api('abmelden'); } finally { geheZu('liste'); abgemeldet(''); } });
   $('#k-mail').onsubmit = e => { e.preventDefault(); mitKnopf(e.submitter, async () => { await apiMitPin('mailAendern', { email: $('#k-email').value }); melde('E-Mail-Einstellung gespeichert.'); }); };
   pinForm($('#k-pin'), () => { $('#k-pin').reset(); melde('Deine PIN ist geändert.'); });
   if ($('#k-abwform')) {
-    const sende = (daten, text) => async e => { const f = $('#k-abwform .fehler'); f.textContent = ''; try { await api('abwesenheit', daten()); zeigeKonto(); melde(text); } catch (x) { f.textContent = x.message; } };
+    const sende = (daten, text) => async e => { const f = $('#k-abwform .fehler'); f.textContent = ''; try { await api('abwesenheit', daten()); if (sicht === 'konto') zeigeKonto(); melde(text); } catch (x) { f.textContent = x.message; } };
     $('#k-abwform').onsubmit = e => { e.preventDefault(); if (!$('#k-abwbis').value) { $('#k-abwform .fehler').textContent = 'Bitte angeben, bis wann Du abwesend bist.'; return; } mitKnopf(e.submitter, sende(() => ({ von: $('#k-abwvon').value, bis: $('#k-abwbis').value, vertretung: $('#k-vertretung').value }), 'Abwesenheit gespeichert.')); };
     if ($('#k-abwende')) $('#k-abwende').onclick = e => mitKnopf(e.target, sende(() => ({ bis: '' }), 'Abwesenheit beendet.'));
   }
@@ -342,19 +375,19 @@ function zeigeBenutzer() {
     <section class="abschnitt" id="k-teilen"><h3>App weitergeben</h3><div class="teilen"><div class="zq">${qrBild(adresse)}</div>
       <div><p>Dieser Code öffnet die App auf dem Handy, zum Beispiel direkt vom Bildschirm gescannt. Dort lässt sie sich über „Als App installieren“ einrichten.</p>
       <p class="klein" style="margin-top:6px;overflow-wrap:anywhere">${esc(adresse)}</p>
-      <p class="klein" style="margin-top:6px">Einen Zugang mit Name und Start-PIN bekommt jeder über seinen eigenen Zettel: beim Anlegen oder unter „Ändern“ mit „Neue Start-PIN erzeugen“.</p></div></div></section>`;
+      <p class="klein" style="margin-top:6px">Einen Zugang mit Name und Start-PIN bekommt jeder über seinen eigenen Zettel: beim Anlegen oder unter „Bearbeiten“ mit „Neue Start-PIN erzeugen“.</p></div></div></section>`;
   $('#k-neu').onclick = () => nutzerForm(null); $('#k-viele').onclick = nutzerVieleForm; nutzerListe();
 }
 function nutzerListe() {
   const l = $('#k-liste');
   const liste = stand.benutzer.filter(n => !n.geloescht).sort((a, b) => b.aktiv - a.aktiv || a.name.localeCompare(b.name, 'de'));
   l.innerHTML = liste.map((n, i) =>
-    (!n.aktiv && (!i || liste[i - 1].aktiv) ? `<li class="trenner"><h3>Inaktiv</h3></li>` : '') + `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.ausfuehrend && n.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}${n.aktiv ? '' : ', inaktiv'}${n.abwBis && n.abwBis >= heute() ? `, abwesend ${n.abwVon && n.abwVon > heute() ? 'ab ' + esc(n.abwVon.split('-').reverse().join('.')) + ' ' : ''}bis ${esc(n.abwBis.split('-').reverse().join('.'))}` : ''}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">Ändern</button></li>`).join('');
-  l.onclick = e => { const id = e.target.dataset.nutzer; if (id) nutzerForm(stand.benutzer.find(n => n.id === id)); };
+    (!n.aktiv && (!i || liste[i - 1].aktiv) ? `<li class="trenner"><h3>Inaktiv</h3></li>` : '') + `<li><span class="${n.aktiv ? '' : 'aus'}">${esc(n.name)}<br><span class="klein">${ROLLE[n.rolle]}${n.ausfuehrend && n.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}${n.aktiv ? '' : ', inaktiv'}${n.abwBis && n.abwBis >= heute() ? `, abwesend ${n.abwVon && n.abwVon > heute() ? 'ab ' + esc(n.abwVon.split('-').reverse().join('.')) + ' ' : ''}bis ${esc(n.abwBis.split('-').reverse().join('.'))}` : ''}</span></span><button type="button" class="zweit" data-nutzer="${esc(n.id)}">${ic('stift')}Bearbeiten</button></li>`).join('');
+  l.onclick = e => { const id = e.target.closest('[data-nutzer]')?.dataset.nutzer; if (id) nutzerForm(stand.benutzer.find(n => n.id === id)); };
 }
 function nutzerForm(n) {
   const w = $('#k-form'), selbst = n?.id === stand.ich.id;
-  w.innerHTML = `<form class="kasten" style="margin-bottom:14px"><h3>${n ? 'Benutzer ändern' : 'Neuer Benutzer'}</h3>
+  w.innerHTML = `<form class="kasten" style="margin-bottom:14px"><h3>${n ? 'Benutzer bearbeiten' : 'Neuer Benutzer'}</h3>
     <label>Name<input id="n-name" maxlength="80" required autocomplete="off" value="${esc(n?.name)}"></label>
     <label>Rolle<select id="n-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
     <label>E-Mail (optional)<small>Für Benachrichtigungen und für „PIN vergessen“</small><input id="n-mail" type="email" maxlength="120" autocomplete="off" value="${esc(n?.email)}"></label>
@@ -363,10 +396,10 @@ function nutzerForm(n) {
     ${n ? `<div id="n-abwfeld" style="display:grid;gap:14px">${abwFelder('n', n, n.id)}<p class="klein" style="margin-top:-8px">„bis“ leer lassen, wenn die Person da ist.</p></div>` : ''}
     ${n ? (n.aktiv ? '' : '<p class="klein" id="n-inaktiv"><b>Zurzeit inaktiv.</b> Eine Anmeldung ist nicht möglich.</p>')
       : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab" style="background:var(--bg)">Abbrechen</button></div>
+    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab">Abbrechen</button></div>
     ${!n ? '' : selbst ? '<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" id="n-selbst">Das bist Du selbst. Deine PIN änderst Du unter Deinem Namen bei „PIN ändern“. Ist sie vergessen, hilft „PIN vergessen?“ auf der Anmeldeseite oder ein anderer Administrator mit einer neuen Start-PIN für Dich.</p></div>'
       : `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab. Bei der nächsten Anmeldung legt ${esc(n.name)} wieder eine eigene PIN fest.</p>
-      <button type="button" class="zweit" id="n-zurueck" style="background:var(--bg)">Neue Start-PIN erzeugen</button></div>
+      <button type="button" class="zweit" id="n-zurueck">Neue Start-PIN erzeugen</button></div>
       <div id="n-zugang" style="border-top:1px solid var(--linie);padding-top:12px"></div>`}</form>`;
   if (n && !selbst) nutzerZugang(n);
   if (n) $('#n-rolle').value = n.rolle;
@@ -403,7 +436,7 @@ function nutzerForm(n) {
 function nutzerZugang(n) {
   const w = $('#n-zugang');
   w.innerHTML = `<p class="klein" style="margin-bottom:8px">${n.aktiv ? 'Vorübergehend nicht da, zum Beispiel für mehrere Monate? Dann auf inaktiv setzen. Für Urlaub oder Krankheit genügt die Abwesenheit.' : 'Wieder da? Nach dem Aktivieren gilt die bisherige PIN weiter.'} Scheidet jemand aus, den Benutzer löschen.</p>
-    <div class="reihe" style="margin:0"><button type="button" class="zweit" id="n-um" style="background:var(--bg)">${n.aktiv ? 'Auf inaktiv setzen' : 'Wieder aktivieren'}</button><button type="button" class="gefahr" id="n-weg">Benutzer löschen</button></div>`;
+    <div class="reihe" style="margin:0"><button type="button" class="zweit" id="n-um">${n.aktiv ? 'Auf inaktiv setzen' : 'Wieder aktivieren'}</button><button type="button" class="zweit rot" id="n-weg">Benutzer löschen</button></div>`;
   const fertig = text => { if (sicht === 'benutzer') zeigeBenutzer(); melde(text); };
   const schritt = art => {
     const weg = art === 'loeschen', offen = stand.aufgaben.filter(a => a.status === 'offen' && a.fuer === n.id).length, hm = stand.benutzer.some(b => b.aktiv && b.rolle === 'hausmeister' && b.id !== n.id);
@@ -413,7 +446,7 @@ function nutzerZugang(n) {
         : 'Die Person wird überall abgemeldet, bekommt keine Nachrichten mehr und steht nicht mehr zur Auswahl. Das lässt sich jederzeit wieder ändern. Den Grund speichert die App nicht.'}</p>
       ${letzter ? '<p class="klein" id="n-letzter" style="margin-top:8px"><b>Achtung:</b> Danach gibt es keinen aktiven Hausmeister. Aufgaben ohne eigene Zuweisung sind dann bei niemandem.</p>' : ''}
       ${offen ? `<label style="margin-top:12px">${offen === 1 ? '1 offene Aufgabe' : offen + ' offene Aufgaben'} übernimmt<select id="n-an">${hm || !l.length ? '<option value="">Hausmeister</option>' : ''}${l.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>` : ''}
-      <p class="fehler" role="alert"></p><div class="reihe" style="margin:10px 0 0"><button type="button" class="${weg ? 'gefahr' : 'knopf'}" id="n-ja">${weg ? 'Endgültig löschen' : 'Auf inaktiv setzen'}</button><button type="button" class="zweit" id="n-nein" style="background:var(--bg)">Abbrechen</button></div>`;
+      <p class="fehler" role="alert"></p><div class="reihe" style="margin:10px 0 0"><button type="button" class="${weg ? 'gefahr' : 'knopf'}" id="n-ja">${weg ? 'Endgültig löschen' : 'Auf inaktiv setzen'}</button><button type="button" class="zweit" id="n-nein">Abbrechen</button></div>`;
     $('#n-nein').onclick = () => nutzerZugang(n);
     $('#n-ja').onclick = async e => {
       const f = $('.fehler', w), k = e.target; f.textContent = ''; k.disabled = true;
@@ -435,7 +468,7 @@ function nutzerVieleForm() {
     <label>Rolle für alle<select id="nv-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
     <label class="schalter"><input type="checkbox" id="nv-aus">Erledigen Aufgaben (Ausführende)</label>
     <p class="klein">Jeder bekommt eine eigene zufällige Start-PIN. Die Zettel mit den PINs werden danach einmal angezeigt und lassen sich drucken.</p>
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Anlegen</button><button type="button" class="zweit" id="nv-ab" style="background:var(--bg)">Abbrechen</button></div></form>`;
+    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Anlegen</button><button type="button" class="zweit" id="nv-ab">Abbrechen</button></div></form>`;
   $('#nv-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w), namen = $('#nv-namen').value.split('\n').map(x => x.trim()).filter(Boolean); f.textContent = '';
@@ -487,7 +520,7 @@ const gesperrt = () => { $('#blatt').innerHTML = zurueck() + '<p class="leer">Da
 function zeigeAnlagen() {
   if (!intern()) return gesperrt();
   const l = [...stand.anlagen].sort((x, y) => (x.naechste || '9') < (y.naechste || '9') ? -1 : 1);
-  $('#blatt').innerHTML = kopf('Anlagen und Wartung', 'konto', `<span class="reihe" style="margin:0">${l.length ? '<a class="knopf zweit" href="#qr-anlagen">Alle QR-Codes</a>' : ''}<a class="knopf" href="#anlage-neu">Anlage anlegen</a></span>`) + (l.length
+  $('#blatt').innerHTML = kopf('Anlagen und Wartung', 'konto') + `<div class="reihe" style="margin:0 0 14px"><a class="knopf" href="#anlage-neu">Anlage anlegen</a>${l.length ? '<a class="knopf zweit" href="#qr-anlagen">Alle QR-Codes</a>' : ''}</div>` + (l.length
     ? `<ul class="karten">${l.map(x => { const [k, t] = ampel(x); return `<li><a href="#anlage-${esc(x.id)}"><strong>${esc(x.name)}</strong><span class="klein">${esc([x.ort, x.firma].filter(Boolean).join(' · '))}</span><span class="stufe ${k}">${esc(t)}</span></a></li>`; }).join('')}</ul>`
     : '<p class="leer">Noch keine Anlagen. Lege zum Beispiel Aufzug, Heizung oder Klimaanlage mit ihrer Wartungsfrist an.</p>');
 }
@@ -508,17 +541,17 @@ function zeigeAnlage(id) {
     <div class="zwei"><label>Wartungsfirma<input id="an-firma" maxlength="120" value="${esc(x?.firma)}"></label><label>Telefon<input id="an-tel" type="tel" maxlength="40" value="${esc(x?.telefon)}"></label></div>
     <div class="zwei"><label>Nächste Wartung<input id="an-datum" type="date" value="${esc(x?.naechste)}"></label><label>Wiederholung in Monaten<small>0 für keine feste Frist</small><input id="an-iv" type="number" inputmode="numeric" min="0" max="120" value="${x?.intervall ?? 12}"></label></div>
     <label>Notizen<textarea id="an-notiz" maxlength="1000">${esc(x?.notiz)}</textarea></label>
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button>${x && stand.ich.rolle === 'admin' ? '<button type="button" class="zweit" id="an-weg">Anlage löschen</button>' : ''}</div></form>`;
+    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button>${x && stand.ich.rolle === 'admin' ? '<button type="button" class="zweit rot" id="an-weg">Anlage löschen</button>' : ''}</div></form>`;
   if (x) $('#an-aufgabe').onclick = () => { vorgabe = { anlageId: x.id, wartung: true, titel: 'Wartung: ' + x.name, ort: x.ort, faellig: x.naechste }; location.hash = 'neu'; };
   $('#anlageform').onsubmit = async e => {
     e.preventDefault(); const kn = e.submitter, f = $('#anlageform .fehler'); f.textContent = ''; kn.disabled = true;
     try {
       await api('anlageSpeichern', { anlage: { id: x?.id, name: $('#an-name').value, ort: $('#an-ort').value, firma: $('#an-firma').value, telefon: $('#an-tel').value, naechste: $('#an-datum').value, intervall: $('#an-iv').value, notiz: $('#an-notiz').value } });
-      melde('Anlage gespeichert.'); geheZu('anlagen');
+      melde('Anlage gespeichert.'); if (sicht === 'anlage-' + id) geheZu('anlagen');
     } catch (y) { f.textContent = y.message; kn.disabled = false; }
   };
   if ($('#an-weg')) $('#an-weg').onclick = async e => {
-    if (await frage(`Die Anlage „${x.name}“ löschen? Ihre Aufgaben bleiben erhalten.`, 'Löschen')) mitKnopf(e.target, async () => { await api('anlageLoeschen', { id: x.id }); geheZu('anlagen'); melde('Anlage gelöscht.'); });
+    if (await frage(`Die Anlage „${x.name}“ löschen? Ihre Aufgaben bleiben erhalten.`, 'Löschen')) mitKnopf(e.target, async () => { await api('anlageLoeschen', { id: x.id }); if (sicht === 'anlage-' + id) geheZu('anlagen'); melde('Anlage gelöscht.'); });
   };
 }
 
@@ -531,21 +564,21 @@ function zeigeOrte() {
   const bereiche = [...new Set([...es.bereiche, o?.bereich].filter(Boolean))];
   b.innerHTML = kopf('Orte und QR-Codes', 'konto', stand.orte.length ? '<a class="knopf zweit" href="#qr-alle">Alle QR-Codes</a>' : '') +
     `<p class="klein" style="margin-bottom:14px">Ein QR-Code an der Tür öffnet die Meldung für genau diesen Ort. Das Stockwerk sortiert den Tagesplan des Hausmeisters.</p>
-    <form id="ortform" class="kasten"><h3>${o ? 'Ort ändern' : 'Neuer Ort'}</h3><label>Name<input id="o-name" maxlength="80" required value="${esc(o?.name)}"></label>
-    <div class="zwei"><label>Stockwerk<select id="o-etage">${ETAGEN.map(e => `<option>${e}</option>`).join('')}</select></label>
+    <form id="ortform" class="kasten"><h3>${o ? 'Ort bearbeiten' : 'Neuer Ort'}</h3><label>Name<input id="o-name" maxlength="80" required value="${esc(o?.name)}"></label>
+    <div class="zwei eng"><label>Stockwerk<select id="o-etage">${ETAGEN.map(e => `<option>${e}</option>`).join('')}</select></label>
     <label>Bereich<select id="o-bereich"><option value="">Kein Bereich</option>${bereiche.map(x => `<option>${esc(x)}</option>`).join('')}</select></label></div>
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button>${o ? '<button type="button" class="zweit" id="o-ab" style="background:var(--bg)">Abbrechen</button><button type="button" class="zweit" id="o-weg" style="background:var(--bg)">Ort löschen</button>' : ''}</div></form>` +
+    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button>${o ? '<button type="button" class="zweit" id="o-ab">Abbrechen</button><button type="button" class="zweit rot" id="o-weg">Ort löschen</button>' : ''}</div></form>` +
     ETAGEN.filter(e => stand.orte.some(x => x.etage === e)).map(e => `<h3 class="gruppe">${e}</h3><ul class="nutzer">${stand.orte.filter(x => x.etage === e).sort((x, y) => x.name.localeCompare(y.name, 'de')).map(x =>
-      `<li><span>${esc(x.name)}<br><span class="klein">${esc(x.bereich || 'Kein Bereich')}</span></span><span class="reihe" style="margin:0;flex-wrap:nowrap"><a class="knopf zweit" href="#qr-${esc(x.id)}">QR-Code</a><button type="button" class="zweit" data-ort="${esc(x.id)}">Ändern</button></span></li>`).join('')}</ul>`).join('');
+      `<li><span>${esc(x.name)}<br><span class="klein">${esc(x.bereich || 'Kein Bereich')}</span></span><span class="reihe" style="margin:0;flex-wrap:nowrap"><a class="knopf zweit" href="#qr-${esc(x.id)}">QR-Code</a><button type="button" class="zweit nurbild" data-ort="${esc(x.id)}" aria-label="${esc(x.name)} bearbeiten" title="Bearbeiten">${ic('stift')}</button></span></li>`).join('')}</ul>`).join('');
   $('#o-etage').value = o?.etage || 'EG'; $('#o-bereich').value = o?.bereich || '';
   b.querySelectorAll('[data-ort]').forEach(k => k.onclick = () => { ortInArbeit = k.dataset.ort; zeigeOrte(); b.scrollTop = 0; $('#o-name').focus(); });
   if (o) {
     $('#o-ab').onclick = () => { ortInArbeit = ''; zeigeOrte(); };
-    $('#o-weg').onclick = async e => { if (await frage(`Den Ort „${o.name}“ löschen? Sein QR-Code funktioniert danach nicht mehr.`, 'Löschen')) mitKnopf(e.target, async () => { await api('ortLoeschen', { id: o.id }); ortInArbeit = ''; zeigeOrte(); }); };
+    $('#o-weg').onclick = async e => { if (await frage(`Den Ort „${o.name}“ löschen? Sein QR-Code funktioniert danach nicht mehr.`, 'Löschen')) mitKnopf(e.target, async () => { await api('ortLoeschen', { id: o.id }); ortInArbeit = ''; if (sicht === 'orte') zeigeOrte(); melde('Ort gelöscht.'); }); };
   }
   $('#ortform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#ortform .fehler'); f.textContent = ''; k.disabled = true;
-    try { await api('ortSpeichern', { ort: { id: o?.id, name: $('#o-name').value, etage: $('#o-etage').value, bereich: $('#o-bereich').value } }); ortInArbeit = ''; zeigeOrte(); melde('Ort gespeichert.'); }
+    try { await api('ortSpeichern', { ort: { id: o?.id, name: $('#o-name').value, etage: $('#o-etage').value, bereich: $('#o-bereich').value } }); ortInArbeit = ''; if (sicht === 'orte') zeigeOrte(); melde('Ort gespeichert.'); }
     catch (x) { f.textContent = x.message; k.disabled = false; }
   };
 }

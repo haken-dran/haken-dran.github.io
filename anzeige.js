@@ -1,9 +1,12 @@
 /* Passt die Darstellung an das Display an.
+   0. Setzt die gewählte Darstellung (hell oder dunkel).
    1. Setzt die Klasse „schmal“ für die Ansicht mit einer Spalte (Handy, Frontdisplay eines Falt-Handys).
    2. Manche Browser liefern auch auf kleinen Displays die breite PC-Ansicht (Einstellung „Desktopwebsite“). Die Seite ist dann
       etwa 980 Punkte breit und alles winzig. Das wird hier erkannt und durch Vergrößern ausgeglichen. */
 (function () {
   var html = document.documentElement, GRENZE = 820;
+  // Eigene Wahl für helle oder dunkle Darstellung (unter dem eigenen Namen, „App“), gleich hier, damit nichts aufblitzt
+  try { var thema = JSON.parse(localStorage.getItem('hm-thema')); if (thema === 'light' || thema === 'dark') html.setAttribute('data-theme', thema); } catch (e) {}
   function abgeschaltet() { try { return localStorage.getItem('hm-ohneausgleich') === 'true'; } catch (e) { return false; } }
   function messen() {
     var breite = window.innerWidth || html.clientWidth, hoehe = window.innerHeight || html.clientHeight, geraet = breite, faktor = 1;
