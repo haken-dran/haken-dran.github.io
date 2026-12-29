@@ -464,7 +464,7 @@ var AKTIONEN = {
     var bilder = jpegs_(req.fotos, 2);
     if (a.wiederholung) {
       var f = JSON.parse(JSON.stringify(a));
-      ['erledigtNotiz', 'teilGrund', 'erledigtFotos', 'ergebnis', 'zustand', 'zustandText', 'externBis', 'externName', 'externNotiz', 'externGrund', 'externAm', 'externFotos', 'gesehenAm', 'gesehenVon', 'gemahnt']
+      ['erledigtNotiz', 'teilGrund', 'erledigtFotos', 'ergebnis', 'zustand', 'zustandText', 'externBis', 'externName', 'externNotiz', 'externGrund', 'externAm', 'externFotos', 'gesehenAm', 'gesehenVon', 'gemahnt', 'spaetGemeldet']
         .forEach(function (k) { delete f[k]; });
       f.teile = (f.teile || []).map(function (x) { return { t: x.t, ok: false, am: '', von: '' }; });
       f.id = db.zufall(); f.faellig = naechsterTermin(a, heute);
@@ -914,6 +914,31 @@ function morgens_(db, es, heute, d) {
 }
 /* Überfällig: Wer eine Aufgabe eingetragen hat, erfährt einmal, dass sie nicht fristgerecht erledigt wurde.
    Je Auftraggeber eine Nachricht für alles, was neu überfällig ist. Älteres als sieben Tage wird nicht mehr nachgemeldet. */
+/* Ein Termin mit Uhrzeit ist überfällig, wenn er 15 Minuten vorbei ist und noch niemand daran arbeitet. Gilt für Server und Anzeige. */
+var KULANZ = 15;
+function terminSpaet(a, heute, uhr) {
+  if (a.status !== 'offen' || !a.faellig || !a.uhrzeit || a.zustand === 'arbeit' || a.zustand === 'extern') return false;
+  function min(s) { return Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)); }
+  return a.faellig < heute || (a.faellig === heute && min(uhr) >= min(a.uhrzeit) + KULANZ);
+}
+/* Einmal je Termin eine Push-Nachricht an die Zuständigen und an die Person, die ihn eingetragen hat. Älteres als gestern bleibt außen vor. */
+function termineSpaet_(db) {
+  var heute = db.heute(), uhr = db.uhr(), grenze = terminNr(heute, 'tage', 1, -1);
+  function dran(a) { return a.faellig >= grenze && terminSpaet(a, heute, uhr) && a.spaetGemeldet !== a.faellig + ' ' + a.uhrzeit; }
+  if (einstellungen_(db).erinnern === false || !db.alle('Aufgaben').some(dran)) return 0;
+  return db.sperre(function () {
+    var ids = [], n = 0;
+    db.alle('Aufgaben').filter(dran).forEach(function (a) {
+      a.spaetGemeldet = a.faellig + ' ' + a.uhrzeit; db.setze('Aufgaben', a); n++;
+      zustaendige_(db, a).concat([a.erstelltVon]).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    });
+    ids = db.alle('Benutzer').filter(function (b) { return b.aktiv && ids.indexOf(b.id) >= 0 && will_(b, 'fristen', 'ohnePush'); }).map(function (b) { return b.id; });
+    // Push kommt ohne Inhalt an. Das Gerät fragt damit nach, ob es um einen überfälligen Termin geht (pushArt).
+    db.alle('Abos').forEach(function (x) { if (ids.indexOf(x.benutzer) >= 0) { x.spaet = db.jetzt(); db.setze('Abos', x); } });
+    if (ids.length) db.push(ids);
+    return n;
+  });
+}
 function mahnen_(db, es, heute, d) {
   if (es.erinnern === false) return 0;
   return db.sperre(function () {
@@ -963,6 +988,13 @@ function verarbeite(req, db) {
     if (a === 'anmelden') return db.sperre(function () { var r = anmelden_(req, db); r.ok = true; return r; });
     if (a === 'pinVergessen') return db.sperre(function () { pinVergessen_(req, db); return { ok: true }; });
     if (a === 'pinNeuSetzen') return db.sperre(function () { return pinNeuSetzen_(req, db); });
+    /* Das Gerät hat eine Push-Nachricht bekommen und fragt, worum es geht. Ausweis ist seine geheime Push-Adresse, die Antwort nennt nichts Näheres. */
+    if (a === 'pushArt') return db.sperre(function () {
+      var id = db.hash(String(req.endpoint || '')), x = db.alle('Abos').filter(function (y) { return y.id === id; })[0];
+      var spaet = !!(x && x.spaet && Date.parse(db.jetzt()) - Date.parse(x.spaet) < 6e5);
+      if (x && x.spaet) { x.spaet = ''; db.setze('Abos', x); }
+      return { ok: true, spaet: spaet };
+    });
     if (a === 'externLesen' || a === 'externFoto') {
       var x = extern_(req, db), t = x.a;
       if (a === 'externFoto') {
