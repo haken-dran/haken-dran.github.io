@@ -341,10 +341,10 @@ async function zeigeExtern() {
   let r;
   try { r = await ruf({ aktion: 'externLesen', link }); } catch (e) { w.innerHTML = `<h2>Keine Verbindung</h2><p style="margin-top:10px">Bitte die Seite später noch einmal öffnen.</p>`; return; }
   if (!r.ok) { w.innerHTML = `<h2>Dieser Link gilt nicht mehr</h2><p style="margin-top:10px">Bitte beim Auftraggeber einen neuen Link anfordern.</p>`; return; }
-  const a = r.auftrag, fotos = [];
+  const a = r.auftrag, fotos = [], teile = a.teile || [];
   w.innerHTML = `<h2>${esc(a.titel)}</h2>${a.dringend ? '<p style="margin-top:8px"><span class="marke">Dringend</span></p>' : ''}
-    ${a.beschreibung ? `<p class="vor block">${esc(a.beschreibung)}</p>` : ''}${bilder(a.fotos, 'Foto')}
-    <dl>${a.ort ? `<dt>Ort</dt><dd>${esc(a.ort)}</dd>` : ''}${a.faellig ? `<dt>Termin</dt><dd>${esc(tag(a.faellig))}</dd>` : ''}</dl>
+    ${a.beschreibung ? `<p class="vor block">${esc(a.beschreibung)}</p>` : ''}${teile.length ? `<section class="block" id="x-teile"><h3>Teilaufgaben <span class="klein" style="font-weight:400">${teile.filter(x => x.ok).length} von ${teile.length} erledigt</span></h3><ul class="teile">${teile.map(teilZeile).join('')}</ul></section>` : ''}${bilder(a.fotos, 'Foto')}
+    <dl>${a.ort ? `<dt>Ort</dt><dd>${esc(a.ort)}</dd>` : ''}${a.faellig ? `<dt>Termin</dt><dd>${esc(tag(a.faellig))}${a.uhrzeit ? ', ' + esc(a.uhrzeit) + ' Uhr' : ''}</dd>` : ''}</dl>
     ${!a.offen ? '<p class="erledigt">Diese Aufgabe ist abgeschlossen. Vielen Dank.</p>' : `${a.gemeldet ? `<p class="erledigt fremd">Die Arbeit wurde am ${esc(stempel(a.gemeldet))} bereits als fertig gemeldet. Eine neue Meldung ersetzt die bisherige.</p>` : ''}
     <form id="externform" class="abschnitt"><h3>Arbeit als fertig melden</h3>
     <label>Firma und Name<input id="x-name" maxlength="80" required autocomplete="organization"></label>

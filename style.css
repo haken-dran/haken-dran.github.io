@@ -168,7 +168,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:20p
 .punkte{margin:12px 0;padding-left:22px;display:grid;gap:14px}.punkte li>span:first-child{display:block;margin-bottom:6px}.punkte input{margin-top:8px}
 .punkte .wahl{display:inline-flex;background:var(--bg)}.punkte .wahl button[data-ok="0"][aria-pressed=true]{background:#b32d0e}
 .gut{color:var(--ok)}.schlecht{color:var(--rot)}.punkte.fertig strong{margin-right:8px}
-.teile{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}.teile li{display:flex;gap:10px;align-items:flex-start;padding:4px 0}.teile .zeichen{flex:0 0 22px;height:22px;color:var(--ok)}.teile .zeichen svg{width:22px;height:22px}
+.teile{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}.teile li{display:flex;gap:10px;align-items:flex-start;padding:4px 0}.teile .zeichen{flex:0 0 22px;height:22px;color:var(--ok)}.teile .zeichen svg{width:22px;height:22px}.teile li:not(.ok) .zeichen{width:20px;height:20px;flex-basis:20px;margin:1px;border:2px solid var(--rand);border-radius:5px}
 .teile .durch{text-decoration:line-through;color:var(--matt)}.teile label.schalter{margin:0;font-weight:400}
 .fuss2{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px;padding-top:20px;border-top:1px solid var(--linie)}.fuss2:empty{display:none}.fuss2 .rot{margin-left:auto}.schmal .fuss2 .rot{margin-left:0}
 #f-abwhinweis:empty,#f-orthinweis:empty{display:none}

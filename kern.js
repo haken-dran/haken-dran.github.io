@@ -939,7 +939,8 @@ function verarbeite(req, db) {
         pruefe(t.fotos.indexOf(req.id) >= 0, 'Dieses Foto gibt es nicht.');
         return { ok: true, jpeg: db.fotoLesen(req.id) };
       }
-      return { ok: true, auftrag: { titel: t.titel, ort: t.ort, beschreibung: t.beschreibung, faellig: t.faellig, dringend: t.dringend,
+      return { ok: true, auftrag: { titel: t.titel, ort: t.ort, beschreibung: t.beschreibung, faellig: t.faellig, uhrzeit: t.uhrzeit || '', dringend: t.dringend,
+        teile: (t.teile || []).map(function (y) { return { t: y.t, ok: !!y.ok }; }),
         fotos: t.fotos, offen: t.status === 'offen', gemeldet: t.externAm || '' } };
     }
     if (a === 'externMelden') return db.sperre(function () {
