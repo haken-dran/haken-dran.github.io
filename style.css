@@ -77,15 +77,16 @@ dialog{border:0;border-radius:16px;padding:24px;max-width:min(440px,calc(100% - 
 #info h2{font-size:22px;margin-bottom:14px}#info ol{margin:6px 0 14px;padding-left:22px}#info summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--link)}#info .reihe{justify-content:flex-end;margin-top:8px}
 
 /* ---------- 3 Kopf und Hinweise ---------- */
-#kopf{background:linear-gradient(120deg,#153f80,var(--blau) 55%,#2a66bd);color:#fff;flex:none;padding:calc(16px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) 16px max(20px,env(safe-area-inset-left,0px))}
+#kopf{background:linear-gradient(120deg,#153f80,var(--blau) 55%,#2a66bd);color:#fff;flex:none;padding:calc(16px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) 10px max(20px,env(safe-area-inset-left,0px))}
 #kopf :focus-visible{outline-color:#ffc233}
-.innen{display:flex;justify-content:space-between;align-items:stretch;gap:16px}.innen>div{min-width:0}.innen>.rand{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:6px;max-width:45%;flex:none}
-h1{font-size:32px;line-height:1.05;letter-spacing:-.02em}#lage{margin-top:4px}.titel{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
-#kopf h1 svg{display:block;height:1.42em;width:auto;overflow:visible;margin:-.08em 0 .02em}.titel:has(svg){align-items:flex-end;width:auto}
-#fassung{font-size:13px;white-space:nowrap;color:#dbe6f7;line-height:1.2}.unten{display:flex;align-items:center;gap:10px;margin-top:auto}
-#hilfeknopf{position:relative;width:30px;height:30px;min-height:0;padding:0;border-radius:50%;background:#ffc233;color:#14356b;font-size:18px;font-weight:800;line-height:1}#hilfeknopf::after{content:"";position:absolute;inset:-4px -14px -14px -8px}
+/* Zwei Zeilen: oben Logo und Versionsnummer, darunter die Lage, der eigene Name und ganz rechts das Fragezeichen */
+.oberzeile,.unterzeile{display:flex;align-items:center;gap:12px;justify-content:space-between}.oberzeile{align-items:flex-start}.unterzeile{margin-top:4px;min-height:44px}
+h1{font-size:32px;line-height:1.05;letter-spacing:-.02em;min-width:0;overflow-wrap:anywhere}#lage{flex:1;min-width:0}
+#kopf h1 svg{display:block;height:1.8em;width:auto;max-width:100%;overflow:visible;margin:-.08em 0 0}
+#fassung{font-size:13px;white-space:nowrap;color:#dbe6f7;line-height:1.2;flex:none}
+#hilfeknopf{position:relative;flex:none;width:30px;height:30px;min-height:0;padding:0;border-radius:50%;background:#ffc233;color:#14356b;font-size:18px;font-weight:800;line-height:1}#hilfeknopf::after{content:"";position:absolute;inset:-4px -14px -14px -8px}
 body:has(#extern:not([hidden])) #hilfeknopf{display:none}
-.leise{background:#ffffff26;color:#fff;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leise{background:#ffffff26;color:#fff;max-width:50%;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(hover:hover){.leise:hover{background:#ffffff3d}}
 #hilfe{border-radius:0;padding:0;width:min(760px,100%);height:100%;max-width:100%;max-height:100%;overflow:hidden}#hilfe[open]{display:flex;flex-direction:column}#hilfe iframe{flex:1;border:0;width:100%;min-height:0;background:#fff}
 .hilfekopf{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;border-bottom:1px solid var(--linie);flex:none;font-size:18px}@media(min-width:900px){#hilfe{height:calc(100% - 48px);border-radius:16px}}
@@ -225,7 +226,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:20p
 
 /* ---------- 9 Schmale Ansicht mit einer Spalte. Die Klasse setzt anzeige.js, weil die Breite des Fensters allein nicht immer stimmt. ---------- */
 html:not(.schmal) .nurklein{display:none}
-.schmal h1{font-size:25px}.schmal .titel{width:min-content}.schmal .innen>div{flex:none;max-width:76%}.schmal .innen>.rand{flex:0 1 auto;max-width:50%}.schmal .leise{display:block;line-height:26px}
+.schmal h1{font-size:25px}.schmal .leise{display:block;line-height:26px}
 .schmal #arbeit{display:block;overflow-y:auto}.schmal #links{border:0;overflow:visible;padding:14px 14px 110px}
 .schmal #werkzeug .wahl{flex:1 1 100%}.schmal #werkzeug .wahl button{flex:1 1 auto;padding:6px 8px;font-size:15px;gap:5px}
 @media(max-width:359px){.schmal #werkzeug .wahl button{padding:6px 3px;font-size:14px;gap:3px}.schmal .wahl .zahl{padding:0 4px;min-width:17px}}

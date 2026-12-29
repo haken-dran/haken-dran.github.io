@@ -349,7 +349,7 @@ function zeigeKonto() {
     ${VERSION ? `<section class="abschnitt"><h3>App</h3>
       <div class="feld"><span id="k-thematext">Darstellung</span><div class="wahl" id="k-thema" role="group" aria-labelledby="k-thematext" style="justify-self:start">${[['', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(t => `<button type="button" data-thema="${t[0]}" aria-pressed="${thema === t[0]}">${t[1]}</button>`).join('')}</div>
       <span class="klein">„Automatisch“ richtet sich nach der Einstellung des Geräts. Gilt nur auf diesem Gerät.</span></div>
-      <p class="klein" style="margin-top:16px">Version ${esc(VERSION)}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
+      <p class="klein" style="margin-top:16px">Version ${esc(VERSION.replace(/^V/, ''))}${/^V0\./.test(VERSION) ? ' (Beta)' : ''}${DEMO ? ', Demo' : ''}</p><div class="reihe" style="margin-top:10px">${installKnopf()}${ALS_APP ? '<button type="button" class="zweit" id="k-update">Nach Updates suchen</button>' : ''}</div>${anzeigeHinweis()}</section>` : ''}`;
   if ($('#k-thema')) $('#k-thema').onclick = e => {
     const k = e.target.closest('[data-thema]'); if (!k) return;
     if (k.dataset.thema) lager.setze('thema', k.dataset.thema); else lager.weg('thema');
