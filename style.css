@@ -226,7 +226,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:20p
 
 /* ---------- 9 Schmale Ansicht mit einer Spalte. Die Klasse setzt anzeige.js, weil die Breite des Fensters allein nicht immer stimmt. ---------- */
 html:not(.schmal) .nurklein{display:none}
-.schmal h1{font-size:25px}.schmal .leise{display:block;line-height:26px}
+.schmal h1{font-size:25px}.schmal #lage{font-size:14px;line-height:1.3}.schmal .leise{display:block;line-height:26px}
 .schmal #arbeit{display:block;overflow-y:auto}.schmal #links{border:0;overflow:visible;padding:14px 14px 110px}
 .schmal #werkzeug .wahl{flex:1 1 100%}.schmal #werkzeug .wahl button{flex:1 1 auto;padding:6px 8px;font-size:15px;gap:5px}
 @media(max-width:359px){.schmal #werkzeug .wahl button{padding:6px 3px;font-size:14px;gap:3px}.schmal .wahl .zahl{padding:0 4px;min-width:17px}}

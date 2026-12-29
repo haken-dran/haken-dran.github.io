@@ -1,6 +1,7 @@
 /* Oberfläche von Haken dran, Teil 1: Verbindung, Anmeldung, Liste und Aufgabe.
    Die drei Teile app1.js bis app3.js teilen sich ihre Namen und werden in dieser Reihenfolge geladen. */
 const DEMO = !SERVER_URL, db = DEMO ? demoDb() : null;
+const UNTERZEILE = 'Alles rund ums Gebäude'; // steht im Kopf unter dem Logo
 const VERSION = typeof APP_VERSION === 'string' ? APP_VERSION : '';
 // Als installierbare App läuft die Seite nur von einer echten Web-Adresse mit Manifest
 const ALS_APP = /^https?:$/.test(location.protocol) && !!document.querySelector('link[rel=manifest]');
@@ -452,7 +453,7 @@ function abgemeldet(text) {
   if (istExtern()) return;
   document.body.classList.remove('offen'); $('#blatt').innerHTML = '';
   $('#arbeit').hidden = $('#kontoknopf').hidden = $('#extern').hidden = true;
-  $('#lage').textContent = 'Aufgaben rund ums Gebäude';
+  $('#lage').textContent = UNTERZEILE;
   const w = $('#anmeldung'); w.hidden = false;
   w.innerHTML = `<form id="anmeldeform"><h2>Anmelden</h2>
     <label>Name<input id="a-name" autocomplete="username" autocapitalize="words" required></label>
@@ -568,8 +569,7 @@ function zeichne() {
 }
 function zeichneListe() {
   const h = heute(), offen = stand.aufgaben.filter(a => a.status === 'offen');
-  const spaet = offen.filter(a => a.faellig && a.faellig < h).length;
-  $('#lage').textContent = `${offen.length} offen` + (spaet ? `, ${spaet} überfällig` : '');
+  $('#lage').textContent = UNTERZEILE;
   const aus = !!stand.ich.ausfuehrend, admin = stand.ich.rolle === 'admin';
   if (!filter || (filter === 'tag' && !intern() && !aus) || (filter === 'meine' && !aus) || (filter === 'von' && aus)) filter = aus && !admin ? 'tag' : 'offen';
   $('[data-filter=tag]').hidden = !intern() && !aus;
