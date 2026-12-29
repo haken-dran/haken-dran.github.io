@@ -14,6 +14,7 @@ var STANDARD = {
   qrText: 'Etwas defekt? Code scannen und melden.', qrZusatz: '',
   fahrtLoeschen: 0,     // Angaben zu Fahrdiensten so viele Tage nach der Erledigung löschen (0 = behalten)
   erinnern: true,       // an Fristen erinnern: vorab die Zuständigen, bei Überfälligkeit den Auftraggeber
+  sperreNach: 15,       // nach so vielen Minuten ohne Bedienung geht die App in den Stand-by
   appName: 'Haken dran' // Name im Kopf der App, auf Zetteln und in Nachrichten
 };
 var MAX_TEILE = 30;
@@ -634,6 +635,10 @@ var AKTIONEN = {
       e.fahrtLoeschen = Number(req.fahrtLoeschen);
     }
     if (req.erinnern !== undefined) e.erinnern = req.erinnern !== false;
+    if (req.sperreNach !== undefined) {
+      pruefe([15, 30, 60].indexOf(Number(req.sperreNach)) >= 0, 'Unbekannte Einstellung.');
+      e.sperreNach = Number(req.sperreNach);
+    }
     if (req.appName !== undefined) e.appName = text_(req.appName, 30) || STANDARD.appName;
     db.setze('Einstellungen', e);
   },
@@ -1048,6 +1053,14 @@ function verarbeite(req, db) {
       db.setze('Benutzer', b);
       sitzungenLoeschen_(db, b.id, sid);
       return { ok: true, stand: stand_(db, b) };
+    });
+    /* Aus dem Stand-by zurück: Die Sitzung besteht noch, die PIN wird noch einmal geprüft. Fehlversuche zählen wie bei der Anmeldung. */
+    if (a === 'entsperren') return db.sperre(function () {
+      var b = wer();
+      pruefe(!b.pinNeu, 'Bitte zuerst eine eigene PIN festlegen.', 'PIN_NEU');
+      if (pinVersuch_(db, b, req.pin)) return { ok: true, stand: stand_(db, b) };
+      if (b.gesperrtBis) { sitzungenLoeschen_(db, b.id); throw new Abbruch('Zu viele Fehlversuche. Du wurdest abgemeldet. Bitte in 15 Minuten erneut versuchen.', 'ANMELDEN'); }
+      throw new Abbruch('Die PIN stimmt nicht.', 'PIN');
     });
     var ich = wer();
     pruefe(!ich.pinNeu, 'Bitte zuerst eine eigene PIN festlegen.', 'PIN_NEU');
