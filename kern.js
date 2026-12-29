@@ -133,10 +133,26 @@ function rolle_(db, rollen) {
   return db.alle('Benutzer').filter(function (b) { return rollen.indexOf(b.rolle) >= 0; }).map(function (b) { return b.id; });
 }
 /* E-Mail und Push an die genannten Benutzer, nie an den Auslöser selbst */
-function benachrichtige_(db, ids, betreff, text, aufgabeId, ausser) {
+function benachrichtige_(db, ids, betreff, text, aufgabeId, ausser, art) {
   var ziel = db.alle('Benutzer').filter(function (b) { return b.aktiv && b.id !== ausser && ids.indexOf(b.id) >= 0; });
-  ziel.forEach(function (b) { if (b.email) sende_(db, b.email, betreff, text, aufgabeId); });
+  ziel.forEach(function (b) { if (b.email && will_(b, art, 'ohneMail')) sende_(db, b.email, betreff, text, aufgabeId); });
+  ziel = ziel.filter(function (b) { return will_(b, art, 'ohnePush'); });
   if (ziel.length) db.push(ziel.map(function (b) { return b.id; }));
+}
+/* Welche Nachrichten jemand bekommt: Gespeichert ist nur, was abgewählt wurde, getrennt nach E-Mail und Push. Ohne Angabe kommt alles.
+   E-Mails zu „PIN vergessen“ gehören nicht dazu, sie kommen immer. */
+var NACHRICHTEN = ['aufgaben', 'stand', 'fragen', 'fristen', 'morgen', 'firma', 'tages'];
+function ohne_(v) { return NACHRICHTEN.filter(function (k) { return Array.isArray(v) && v.indexOf(k) >= 0; }); }
+function will_(b, art, weg) { return !art || (b[weg] || []).indexOf(art) < 0; }
+function setzeNachrichten_(b, e) { // ältere Fassungen der App schicken die Felder nicht
+  if (e.ohneMail !== undefined) b.ohneMail = ohne_(e.ohneMail);
+  if (e.ohnePush !== undefined) b.ohnePush = ohne_(e.ohnePush);
+  if (e.pushWunsch !== undefined) b.pushWunsch = e.pushWunsch === true;
+}
+/* Was bei einer nur zum Teil erledigten Aufgabe offen blieb und warum, für die Nachricht */
+function teilText_(a, grund) {
+  var offen = (a.teile || []).filter(function (x) { return !x.ok; });
+  return !offen.length ? '' : '\n\nNicht alles erledigt, offen geblieben (' + offen.length + ' von ' + a.teile.length + '):\n' + offen.map(function (x) { return '- ' + x.t; }).join('\n') + (grund ? '\nHinweis: ' + grund : '');
 }
 
 function stand_(db, ich) {
@@ -148,10 +164,10 @@ function stand_(db, ich) {
   aufgaben.forEach(function (a) { da[a.id] = 1; });
   return {
     rev: rev,
-    ich: { id: ich.id, name: ich.name, rolle: ich.rolle, email: ich.email || '', ausfuehrend: fuehrtAus_(ich) },
+    ich: { id: ich.id, name: ich.name, rolle: ich.rolle, email: ich.email || '', ausfuehrend: fuehrtAus_(ich), ohneMail: ich.ohneMail || [], ohnePush: ich.ohnePush || [], pushWunsch: !!ich.pushWunsch },
     benutzer: db.alle('Benutzer').map(function (b) {
       var o = { id: b.id, name: b.name, rolle: b.rolle, aktiv: b.aktiv, geloescht: !!b.geloescht, ausfuehrend: fuehrtAus_(b), abwVon: b.abwVon || '', abwBis: b.abwBis || '', vertretung: b.vertretung || '' };
-      if (ich.rolle === 'admin') o.email = b.email || ''; // Adressen sieht nur der Administrator
+      if (ich.rolle === 'admin') { o.email = b.email || ''; o.ohneMail = b.ohneMail || []; o.ohnePush = b.ohnePush || []; } // sieht nur der Administrator
       return o;
     }),
     aufgaben: aufgaben,
@@ -291,10 +307,10 @@ function teile_(liste, bisher) {
 function uebergeben_(db, a, bisher, ich) {
   var neu = zustaendige_(db, a), app = '\n\nDie Einzelheiten stehen in der App.';
   benachrichtige_(db, neu.filter(function (x) { return bisher.indexOf(x) < 0; }), 'Neue Aufgabe: ' + kurz_(a),
-    ich.name + ' hat Dir eine Aufgabe übergeben:\n\n' + kurz_(a) + (a.art !== 'fahrt' && a.faellig ? '\nTermin: ' + wann_(a) : '') + (a.art !== 'fahrt' && a.ort ? '\nOrt: ' + a.ort : '') + app, a.id, ich.id);
+    ich.name + ' hat Dir eine Aufgabe übergeben:\n\n' + kurz_(a) + (a.art !== 'fahrt' && a.faellig ? '\nTermin: ' + wann_(a) : '') + (a.art !== 'fahrt' && a.ort ? '\nOrt: ' + a.ort : '') + app, a.id, ich.id, 'aufgaben');
   if (a.uhrzeit && a.faellig >= db.heute()) {
     benachrichtige_(db, bisher.filter(function (x) { return neu.indexOf(x) < 0; }), 'Abgegeben: ' + kurz_(a) + (a.art === 'fahrt' ? '' : ' am ' + wann_(a)),
-      ich.name + ' hat ' + (a.art === 'fahrt' ? 'den Fahrdienst am ' + wann_(a) : 'den Termin „' + a.titel + '“ am ' + wann_(a)) + ' an jemand anderen übergeben. Du musst Dich nicht mehr darum kümmern.', '', ich.id);
+      ich.name + ' hat ' + (a.art === 'fahrt' ? 'den Fahrdienst am ' + wann_(a) : 'den Termin „' + a.titel + '“ am ' + wann_(a)) + ' an jemand anderen übergeben. Du musst Dich nicht mehr darum kümmern.', '', ich.id, 'aufgaben');
   }
 }
 
@@ -360,20 +376,20 @@ var AKTIONEN = {
     fotoFrei_(db, fotosVorher);
     var hm = zustaendige_(db, a), app = '\n\nDie Einzelheiten stehen in der App.';
     if (!alt) {
-      if (fahrt) benachrichtige_(db, hm, 'Neuer ' + kurz_(a), ich.name + ' hat einen Fahrdienst eingetragen: ' + wann_(a) + '.' + app, a.id, ich.id);
+      if (fahrt) benachrichtige_(db, hm, 'Neuer ' + kurz_(a), ich.name + ' hat einen Fahrdienst eingetragen: ' + wann_(a) + '.' + app, a.id, ich.id, 'aufgaben');
       // Ein Termin mit Uhrzeit wird immer gemeldet, auch wenn sonst nur Dringendes gemeldet wird
       // Eine persönlich zugewiesene Aufgabe auch
       else if (fuer || uhrzeit || a.dringend || einstellungen_(db).neuMeldung !== 'dringend') {
         benachrichtige_(db, hm, (a.dringend ? 'Dringend: ' : uhrzeit ? 'Neuer Termin: ' : fuer ? 'Neue Aufgabe: ' : 'Neue Meldung: ') + titel,
-          ich.name + (fuer ? ' hat Dir eine Aufgabe zugewiesen' + (a.dringend ? ', sie ist dringend:' : ':') : a.dringend ? ' meldet dringend:' : ' meldet:') + '\n\n' + titel + (uhrzeit ? '\nTermin: ' + wann_(a) : '') + (a.ort ? '\nOrt: ' + a.ort : '') + (a.beschreibung ? '\n\n' + a.beschreibung : ''), a.id, ich.id);
+          ich.name + (fuer ? ' hat Dir eine Aufgabe zugewiesen' + (a.dringend ? ', sie ist dringend:' : ':') : a.dringend ? ' meldet dringend:' : ' meldet:') + '\n\n' + titel + (uhrzeit ? '\nTermin: ' + wann_(a) : '') + (a.ort ? '\nOrt: ' + a.ort : '') + (a.beschreibung ? '\n\n' + a.beschreibung : ''), a.id, ich.id, 'aufgaben');
       }
     } else if (vorher.fuer !== fuer) {
       uebergeben_(db, a, vorher.ziel, ich);
     } else if ((vorher.termin || uhrzeit) && (vorher.wann !== wann_(a) || vorher.fahrt !== JSON.stringify(fahrt))) {
       // Verschobene Termine und geänderte Fahrten müssen beim Hausmeister ankommen
       var bisher = vorher.wann !== wann_(a) ? ' Bisher: ' + vorher.wann + '.' : '';
-      if (fahrt || vorher.fahrt !== 'null') benachrichtige_(db, hm, 'Geändert: ' + kurz_(a), ich.name + ' hat den Fahrdienst geändert. Er ist jetzt am ' + wann_(a) + '.' + bisher + app, a.id, ich.id);
-      else benachrichtige_(db, hm, 'Termin geändert: ' + titel, ich.name + ' hat den Termin geändert:\n\n' + titel + '\nJetzt: ' + wann_(a) + '.' + bisher, a.id, ich.id);
+      if (fahrt || vorher.fahrt !== 'null') benachrichtige_(db, hm, 'Geändert: ' + kurz_(a), ich.name + ' hat den Fahrdienst geändert. Er ist jetzt am ' + wann_(a) + '.' + bisher + app, a.id, ich.id, 'aufgaben');
+      else benachrichtige_(db, hm, 'Termin geändert: ' + titel, ich.name + ' hat den Termin geändert:\n\n' + titel + '\nJetzt: ' + wann_(a) + '.' + bisher, a.id, ich.id, 'aufgaben');
     }
   },
 
@@ -383,7 +399,7 @@ var AKTIONEN = {
     // Ein abgesagter Termin, der noch bevorsteht, muss beim Hausmeister ankommen
     if (a.status === 'offen' && a.uhrzeit && a.faellig >= db.heute()) {
       benachrichtige_(db, zustaendige_(db, a), 'Abgesagt: ' + kurz_(a) + (a.art === 'fahrt' ? '' : ' am ' + wann_(a)),
-        ich.name + ' hat ' + (a.art === 'fahrt' ? 'den Fahrdienst am ' + wann_(a) : 'den Termin „' + a.titel + '“ am ' + wann_(a)) + ' gelöscht.', '', ich.id);
+        ich.name + ' hat ' + (a.art === 'fahrt' ? 'den Fahrdienst am ' + wann_(a) : 'den Termin „' + a.titel + '“ am ' + wann_(a)) + ' gelöscht.', '', ich.id, 'aufgaben');
     }
     linkWeg_(db, a);
     db.loesche('Aufgaben', a.id);
@@ -448,7 +464,7 @@ var AKTIONEN = {
     var bilder = jpegs_(req.fotos, 2);
     if (a.wiederholung) {
       var f = JSON.parse(JSON.stringify(a));
-      ['erledigtNotiz', 'erledigtFotos', 'ergebnis', 'zustand', 'zustandText', 'externBis', 'externName', 'externNotiz', 'externAm', 'externFotos', 'gesehenAm', 'gesehenVon', 'gemahnt']
+      ['erledigtNotiz', 'teilGrund', 'erledigtFotos', 'ergebnis', 'zustand', 'zustandText', 'externBis', 'externName', 'externNotiz', 'externGrund', 'externAm', 'externFotos', 'gesehenAm', 'gesehenVon', 'gemahnt']
         .forEach(function (k) { delete f[k]; });
       f.teile = (f.teile || []).map(function (x) { return { t: x.t, ok: false, am: '', von: '' }; });
       f.id = db.zufall(); f.faellig = naechsterTermin(a, heute);
@@ -458,6 +474,8 @@ var AKTIONEN = {
     }
     linkWeg_(db, a);
     a.erledigtNotiz = text_(req.notiz, 1000);
+    var teilweise = (a.teile || []).some(function (x) { return !x.ok; });
+    a.teilGrund = teilweise ? text_(req.grund, 500) : '';
     a.erledigtFotos = bilder.map(function (b) { return db.fotoSpeichern(b.jpeg, a.titel + ' erledigt'); });
     a.ergebnis = erg; a.zustand = ''; a.zustandText = '';
     a.status = 'erledigt'; a.erledigtVon = ich.id; a.erledigtAm = zeit; a.geaendertAm = jetzt;
@@ -481,10 +499,10 @@ var AKTIONEN = {
         db.setze('Anlagen', an);
       }
     }
-    // Wer gemeldet hat, erfährt, dass es erledigt ist. Bei Serien wäre das jedes Mal dieselbe Nachricht.
-    if (!a.wiederholung) {
-      benachrichtige_(db, [a.erstelltVon], 'Erledigt: ' + kurz_(a), a.art === 'fahrt' ? ich.name + ' hat den Fahrdienst am ' + wann_(a) + ' als erledigt gemeldet.'
-        : ich.name + ' hat Deine Meldung erledigt:\n\n' + a.titel + (a.ort ? '\nOrt: ' + a.ort : '') + (a.erledigtNotiz ? '\n\n' + a.erledigtNotiz : ''), a.id, ich.id);
+    // Wer gemeldet hat, erfährt, dass es erledigt ist. Bei Serien wäre das jedes Mal dieselbe Nachricht, außer es blieb etwas offen.
+    if (!a.wiederholung || teilweise) {
+      benachrichtige_(db, [a.erstelltVon], (teilweise ? 'Teilweise erledigt: ' : 'Erledigt: ') + kurz_(a), a.art === 'fahrt' ? ich.name + ' hat den Fahrdienst am ' + wann_(a) + ' als erledigt gemeldet.'
+        : ich.name + ' hat Deine Meldung ' + (teilweise ? 'zum Teil ' : '') + 'erledigt:\n\n' + a.titel + (a.ort ? '\nOrt: ' + a.ort : '') + teilText_(a, a.teilGrund) + (a.erledigtNotiz ? '\n\n' + a.erledigtNotiz : ''), a.id, ich.id, 'stand');
     }
   },
 
@@ -501,7 +519,7 @@ var AKTIONEN = {
     }
     var weg = a.erledigtFotos || [];
     if (a.fuer && !db.alle('Benutzer').some(function (b) { return b.id === a.fuer && b.aktiv; })) a.fuer = ''; // nicht mehr da: an den Hausmeister
-    a.erledigtFotos = []; a.erledigtNotiz = ''; a.ergebnis = [];
+    a.erledigtFotos = []; a.erledigtNotiz = ''; a.teilGrund = ''; a.ergebnis = [];
     a.status = 'offen'; a.erledigtVon = a.erledigtAm = a.folge = ''; a.geaendertAm = db.jetzt();
     db.setze('Aufgaben', a);
     fotoFrei_(db, weg);
@@ -520,7 +538,7 @@ var AKTIONEN = {
     if (neuWartet) {
       benachrichtige_(db, [a.erstelltVon], 'Wartet: ' + kurz_(a),
         ich.name + ' kann Deine Meldung noch nicht erledigen' + (worauf && a.art !== 'fahrt' ? '. Es wird gewartet auf: ' + worauf : '.') +
-          '\n\nAufgabe: ' + kurz_(a) + (a.ort && a.art !== 'fahrt' ? '\nOrt: ' + a.ort : ''), a.id, ich.id);
+          '\n\nAufgabe: ' + kurz_(a) + (a.ort && a.art !== 'fahrt' ? '\nOrt: ' + a.ort : ''), a.id, ich.id, 'stand');
     }
   },
 
@@ -538,7 +556,7 @@ var AKTIONEN = {
     benachrichtige_(db, antwort ? verlauf.map(function (n) { return n.von; }) : fehlt ? rolle_(db, ['admin']) : [a.erstelltVon],
       (antwort ? 'Antwort' : 'Rückfrage') + ' zu: ' + kurz_(a),
       ich.name + (antwort ? ' hat auf Deine Rückfrage geantwortet' : fehlt ? ' hat eine Rückfrage zu einer Aufgabe von ' + (ersteller ? ersteller.name : 'jemandem') + '. Der Zugang ist nicht mehr aktiv, deshalb bekommst Du sie' : ' hat eine Rückfrage zu Deiner Aufgabe') +
-        (a.art === 'fahrt' ? '. Der Text steht in der App.\n\nAufgabe: ' + kurz_(a) : ':\n\n' + t + '\n\nAufgabe: ' + a.titel + (a.ort ? '\nOrt: ' + a.ort : '')), a.id, ich.id);
+        (a.art === 'fahrt' ? '. Der Text steht in der App.\n\nAufgabe: ' + kurz_(a) : ':\n\n' + t + '\n\nAufgabe: ' + a.titel + (a.ort ? '\nOrt: ' + a.ort : '')), a.id, ich.id, 'fragen');
   },
 
   linkErstellen: function (req, db, ich) {
@@ -625,6 +643,7 @@ var AKTIONEN = {
     pruefe(e.length < 1000 && /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|push\.apple\.com|mozilla\.com|notify\.windows\.com)\//.test(e),
       'Dieses Gerät kann keine Push-Nachrichten empfangen.');
     db.setze('Abos', { id: db.hash(e), benutzer: ich.id, endpoint: e, am: db.jetzt() });
+    if (ich.pushWunsch) { ich.pushWunsch = false; db.setze('Benutzer', ich); }
     return { still: true };
   },
 
@@ -671,6 +690,12 @@ var AKTIONEN = {
     ich.email = neu; db.setze('Benutzer', ich);
   },
 
+  /* Eigene Auswahl, welche Nachrichten per E-Mail und als Push kommen */
+  nachrichten: function (req, db, ich) {
+    setzeNachrichten_(ich, req);
+    db.setze('Benutzer', ich);
+  },
+
   benutzerSpeichern: function (req, db, ich) {
     pruefe(ich.rolle === 'admin', 'Das darf nur ein Administrator.');
     var e = req.benutzer || {}, alle = db.alle('Benutzer'), name = text_(e.name, 80);
@@ -685,6 +710,7 @@ var AKTIONEN = {
     var vorRolle = b.rolle, vorMail = b.email || '', vorAktiv = b.aktiv;
     b.name = name; b.rolle = e.rolle; b.aktiv = e.aktiv !== false; b.email = mail_(e.email);
     if (e.ausfuehrend !== undefined) b.ausfuehrend = !!e.ausfuehrend; // ältere Fassungen der App schicken das Feld nicht
+    setzeNachrichten_(b, e);
     if (e.abwBis !== undefined) setzeAbwesenheit_(db, b, e.abwVon, fuehrtAus_(b) ? e.abwBis : '', e.vertretung);
     pruefe((b.rolle === 'admin' && b.aktiv) || alle.some(function (x) { return x.id !== b.id && x.rolle === 'admin' && x.aktiv; }),
       'Mindestens ein aktiver Administrator muss bleiben.');
@@ -730,7 +756,7 @@ var AKTIONEN = {
     if (offen.length) {
       benachrichtige_(db, an ? [an] : rolle_(db, ['hausmeister']), offen.length === 1 ? 'Aufgabe übernommen: ' + kurz_(offen[0]) : offen.length + ' Aufgaben übernommen',
         ich.name + ' hat Dir ' + (offen.length === 1 ? 'eine Aufgabe' : offen.length + ' Aufgaben') + ' von ' + b.name + ' übertragen:\n\n' +
-          offen.slice(0, 40).map(function (a) { return '- ' + kurz_(a); }).join('\n') + (offen.length > 40 ? '\n- und weitere' : ''), offen.length === 1 ? offen[0].id : '', ich.id);
+          offen.slice(0, 40).map(function (a) { return '- ' + kurz_(a); }).join('\n') + (offen.length > 40 ? '\n- und weitere' : ''), offen.length === 1 ? offen[0].id : '', ich.id, 'aufgaben');
     }
     return { uebertragen: offen.length };
   },
@@ -747,6 +773,7 @@ var AKTIONEN = {
     namen.forEach(function (name) {
       if (da[name.toLowerCase()]) { gab.push(name); return; }
       var pin = startPin_(db), b = { id: db.zufall(), name: name, rolle: req.rolle, aktiv: true, ausfuehrend: !!req.ausfuehrend, email: '', pinNeu: true, fehlversuche: 0, gesperrtBis: '' };
+      setzeNachrichten_(b, req);
       setzePin_(db, b, pin);
       db.setze('Benutzer', b);
       neu.push({ name: name, pin: pin });
@@ -846,7 +873,7 @@ function taeglich_(db) {
   }
   text = teile.join('\n\n');
   db.alle('Benutzer').forEach(function (b) {
-    if (b.aktiv && b.rolle === 'admin' && b.email) sende_(db, b.email, appName_(db) + ': Tagesübersicht', text, '');
+    if (b.aktiv && b.rolle === 'admin' && b.email && will_(b, 'tages', 'ohneMail')) sende_(db, b.email, appName_(db) + ': Tagesübersicht', text, '');
   });
   return text;
 }
@@ -878,8 +905,9 @@ function morgens_(db, es, heute, d) {
     }).join('\n') + (dran.length > 30 ? '\n- und ' + (dran.length - 30) + ' weitere' : '')) +
       (bald.length ? '\n\nTermine in den nächsten Tagen:\n' + bald.map(function (a) { return '- ' + wann_(a) + ': ' + name(a); }).join('\n') : '') +
       (frist.length ? '\n\nBald fällig:\n' + frist.map(function (a) { return '- ' + d(a.faellig) + ': ' + name(a); }).join('\n') : '') + '\n\nInsgesamt offen: ' + offen.length;
-    if (b.email) sende_(db, b.email, appName_(db) + ': ' + (dran.length ? 'Heute ' + (dran.length === 1 ? '1 Aufgabe' : dran.length + ' Aufgaben') : bald.length ? 'Termine in den nächsten Tagen' : 'Bald fällig'), text, '');
-    push.push(b.id); texte.push(text);
+    if (b.email && will_(b, 'morgen', 'ohneMail')) sende_(db, b.email, appName_(db) + ': ' + (dran.length ? 'Heute ' + (dran.length === 1 ? '1 Aufgabe' : dran.length + ' Aufgaben') : bald.length ? 'Termine in den nächsten Tagen' : 'Bald fällig'), text, '');
+    if (will_(b, 'morgen', 'ohnePush')) push.push(b.id);
+    texte.push(text);
   });
   if (push.length) db.push(push);
   return texte.join('\n\n');
@@ -903,7 +931,7 @@ function mahnen_(db, es, heute, d) {
       benachrichtige_(db, [wer], l.length === 1 ? 'Überfällig: ' + kurz_(l[0]) : l.length + ' Aufgaben sind überfällig',
         (l.length === 1 ? 'Eine Aufgabe, die Du eingetragen hast, wurde nicht fristgerecht erledigt:' : 'Diese Aufgaben, die Du eingetragen hast, wurden nicht fristgerecht erledigt:') + '\n\n' + l.map(function (a) {
           return '- ' + (a.art === 'fahrt' ? 'Fahrdienst am ' + wann_(a) : a.titel + (a.ort ? ' (' + a.ort + ')' : '') + ', fällig am ' + d(a.faellig)) + ', zuständig: ' + (a.fuer ? namen[a.fuer] || 'unbekannt' : 'Hausmeister');
-        }).join('\n'), l.length === 1 ? l[0].id : '', '');
+        }).join('\n'), l.length === 1 ? l[0].id : '', '', 'fristen');
     });
     return n;
   });
@@ -964,13 +992,13 @@ function verarbeite(req, db) {
       pruefe(t.status === 'offen', 'Diese Aufgabe ist bereits abgeschlossen.');
       pruefe(name, 'Bitte Firma und Namen angeben.');
       t.externFotos = bilder.map(function (f) { return db.fotoSpeichern(f.jpeg, t.titel + ' Firma'); });
-      t.externName = name; t.externNotiz = text_(req.notiz, 1000); t.externAm = t.geaendertAm = db.jetzt();
+      t.externName = name; t.externNotiz = text_(req.notiz, 1000); t.externGrund = (t.teile || []).some(function (y) { return !y.ok; }) ? text_(req.grund, 500) : ''; t.externAm = t.geaendertAm = db.jetzt();
       t.zustand = 'extern'; t.zustandText = '';
       db.setze('Aufgaben', t);
       fotoFrei_(db, alt);
       db.revPlus();
       benachrichtige_(db, rolle_(db, ['hausmeister']).concat([x.l.von]), 'Firma meldet fertig: ' + t.titel,
-        name + ' meldet die Arbeit als fertig.' + (t.externNotiz ? '\n\n' + t.externNotiz : '') + '\n\nAufgabe: ' + t.titel, t.id, '');
+        name + ' meldet die Arbeit als fertig.' + teilText_(t, t.externGrund) + (t.externNotiz ? '\n\n' + t.externNotiz : '') + '\n\nAufgabe: ' + t.titel, t.id, '', 'firma');
       return { ok: true };
     });
     var sid = db.hash(String(req.token || '')), wer = function () {
