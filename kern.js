@@ -14,7 +14,7 @@ var STANDARD = {
   qrText: 'Etwas defekt? Code scannen und melden.', qrZusatz: '',
   fahrtLoeschen: 0,     // Angaben zu Fahrdiensten so viele Tage nach der Erledigung löschen (0 = behalten)
   erinnern: true,       // an Fristen erinnern: vorab die Zuständigen, bei Überfälligkeit den Auftraggeber
-  sperreNach: 15,       // nach so vielen Minuten ohne Bedienung geht die App in den Stand-by
+  sperreNach: 15,       // nach so vielen Minuten ohne Bedienung geht die App in den Stand-by, 0 = nie
   appName: 'Haken dran' // Name im Kopf der App, auf Zetteln und in Nachrichten
 };
 var MAX_TEILE = 30;
@@ -149,6 +149,7 @@ function setzeNachrichten_(b, e) { // ältere Fassungen der App schicken die Fel
   if (e.ohneMail !== undefined) b.ohneMail = ohne_(e.ohneMail);
   if (e.ohnePush !== undefined) b.ohnePush = ohne_(e.ohnePush);
   if (e.pushWunsch !== undefined) b.pushWunsch = e.pushWunsch === true;
+  if (e.fingerWunsch !== undefined) b.fingerWunsch = e.fingerWunsch === true; // die App bietet auf dem Gerät der Person das Einrichten des Fingerabdrucks an
 }
 /* Was bei einer nur zum Teil erledigten Aufgabe offen blieb und warum, für die Nachricht */
 function teilText_(a, grund) {
@@ -165,10 +166,10 @@ function stand_(db, ich) {
   aufgaben.forEach(function (a) { da[a.id] = 1; });
   return {
     rev: rev,
-    ich: { id: ich.id, name: ich.name, rolle: ich.rolle, email: ich.email || '', ausfuehrend: fuehrtAus_(ich), ohneMail: ich.ohneMail || [], ohnePush: ich.ohnePush || [], pushWunsch: !!ich.pushWunsch },
+    ich: { id: ich.id, name: ich.name, rolle: ich.rolle, email: ich.email || '', ausfuehrend: fuehrtAus_(ich), ohneMail: ich.ohneMail || [], ohnePush: ich.ohnePush || [], pushWunsch: !!ich.pushWunsch, fingerWunsch: !!ich.fingerWunsch },
     benutzer: db.alle('Benutzer').map(function (b) {
       var o = { id: b.id, name: b.name, rolle: b.rolle, aktiv: b.aktiv, geloescht: !!b.geloescht, ausfuehrend: fuehrtAus_(b), abwVon: b.abwVon || '', abwBis: b.abwBis || '', vertretung: b.vertretung || '' };
-      if (ich.rolle === 'admin') { o.email = b.email || ''; o.ohneMail = b.ohneMail || []; o.ohnePush = b.ohnePush || []; } // sieht nur der Administrator
+      if (ich.rolle === 'admin') { o.email = b.email || ''; o.ohneMail = b.ohneMail || []; o.ohnePush = b.ohnePush || []; o.fingerWunsch = !!b.fingerWunsch; } // sieht nur der Administrator
       return o;
     }),
     aufgaben: aufgaben,
@@ -636,7 +637,7 @@ var AKTIONEN = {
     }
     if (req.erinnern !== undefined) e.erinnern = req.erinnern !== false;
     if (req.sperreNach !== undefined) {
-      pruefe([15, 30, 60].indexOf(Number(req.sperreNach)) >= 0, 'Unbekannte Einstellung.');
+      pruefe([0, 15, 30, 60].indexOf(Number(req.sperreNach)) >= 0, 'Unbekannte Einstellung.');
       e.sperreNach = Number(req.sperreNach);
     }
     if (req.appName !== undefined) e.appName = text_(req.appName, 30) || STANDARD.appName;
