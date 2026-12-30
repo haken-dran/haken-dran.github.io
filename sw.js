@@ -77,8 +77,20 @@ self.addEventListener('fetch', e => {
   // Adressen mit Zusatz (version.js?t=…) gehen immer ans Netz, nur der Start der App nicht
   if (e.request.method !== 'GET' || !url.href.startsWith(ORT) || (url.search && !start)) return;
   const pfad = url.pathname.slice(WURZEL.length) || 'index.html';
-  e.respondWith(SCHALE.test(pfad) ? schale(e, pfad, start && pfad === 'index.html') : rest(e, url));
+  e.respondWith(pfad === 'sw-stand' ? auskunft() : SCHALE.test(pfad) ? schale(e, pfad, start && pfad === 'index.html') : rest(e, url));
 });
+/* Für die Fehlersuche: Die Adresse der App mit „sw-stand“ am Ende zeigt, welche Fassung auf diesem Gerät bereitliegt. */
+async function auskunft() {
+  let zeilen = ['Haken dran: Stand auf diesem Gerät', ''];
+  try {
+    await namen();
+    const alle = await caches.keys(), zahl = async n => alle.includes(n) ? (await (await caches.open(n)).keys()).length - 1 : 0;
+    zeilen.push('In Gebrauch: ' + (aktiv ? aktiv.slice(VOR.length) + ' (' + (voll ? 'vollständig, ' + await zahl(aktiv) + ' Dateien' : 'unvollständig, die App kommt aus dem Netz') + ')' : 'noch nichts, die App kommt aus dem Netz'));
+    zeilen.push('Bereitgelegt für den nächsten Start: ' + (bereit && bereit !== aktiv ? bereit.slice(VOR.length) : 'nichts Neues'));
+    zeilen.push('Speicher: ' + (alle.join(', ') || 'keine'));
+  } catch (f) { zeilen.push('Der Speicher des Geräts lässt sich nicht lesen.'); }
+  return new Response(zeilen.join('\n'), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
 /* Die App selbst: aus dem geprüften Speicher. */
 async function schale(e, pfad, start) {
   try {
