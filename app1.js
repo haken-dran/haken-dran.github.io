@@ -580,16 +580,18 @@ function zeigePinPflicht() {
 
 /* ---------- Stand-by ----------
    Nach 15, 30 oder 60 Minuten ohne Bedienung verdeckt ein Sperrbildschirm die App, auch wenn sie im Hintergrund oder geschlossen war.
+   Bei 0 ist er ausgeschaltet. Ein schon gesperrtes Gerät verlangt trotzdem noch einmal die PIN, erst danach erfährt es von der Änderung.
    Die Sitzung bleibt bestehen: Push kommt weiter an, angefangene Eingaben stehen danach noch da. Zurück geht es mit der PIN (prüft der Server)
    oder mit dem Fingerabdruck oder Gesicht, die das Gerät selbst prüft. Die App bekommt davon nur das Ergebnis. */
 let standby = false, fingerGefragt = false, fingerLaeuft = null, fingerFrei = 0, zuletztBedient = 0;
 function bedient() { zuletztBedient = Date.now(); lager.setze('aktiv', zuletztBedient); }
+const sperrMin = () => stand.einstellungen.sperreNach ?? 15;
 function pruefeStandby() {
   if (standby) return true;
   if (!token || !stand || istExtern()) return false;
   const a = lager.hole('aktiv', 0), her = Date.now() - a;
   if (!a) { bedient(); return false; } // erster Start mit dieser Fassung
-  if (!lager.hole('standby', false) && her < (stand.einstellungen.sperreNach || 15) * 60000 && her > -60000) return false;
+  if (!lager.hole('standby', false) && (!sperrMin() || (her < sperrMin() * 60000 && her > -60000))) return false;
   zeigeStandby();
   return true;
 }
@@ -638,7 +640,7 @@ function zeigeStandby() {
     e.preventDefault(); const k = $('#s-los'); f.textContent = ''; k.disabled = true;
     try {
       await api('entsperren', { pin: $('#s-pin').value });
-      entsperrt(); fingerTipp();
+      entsperrt();
     } catch (x) {
       if (!standby) return; // die Sitzung war zu Ende, die Anmeldeseite steht schon da
       f.textContent = !x.netz ? x.message : 'Keine Verbindung. Die PIN prüft der Server.' + (finger ? ' Ohne Netz geht es mit dem Fingerabdruck.' : '');
@@ -686,11 +688,11 @@ async function fragFinger(vonSelbst) {
   } catch { if (standby && !vonSelbst && !ab.signal.aborted) f.textContent = 'Das hat nicht geklappt. Bitte noch einmal versuchen oder die PIN eingeben.'; }
   finally { if (fingerLaeuft === ab) fingerLaeuft = null; }
 }
-/* Einschalten verlangt die PIN: Sonst könnte jemand an einem offenen Gerät den eigenen Finger für einen fremden Zugang hinterlegen. */
+/* Einrichten verlangt die PIN: Sonst könnte jemand an einem offenen Gerät den eigenen Finger für einen fremden Zugang hinterlegen. */
 async function fingerEin() {
   let hinweis = '';
   while (Date.now() > fingerFrei) {
-    const pin = await fragePin(hinweis, 'Zum Einschalten fragt die App noch einmal nach Deiner PIN.');
+    const pin = await fragePin(hinweis, 'Zum Einrichten fragt die App noch einmal nach Deiner PIN.');
     if (pin === null) return;
     try { await api('entsperren', { pin }); fingerFrei = Date.now() + 120000; } catch (e) { if (e.code !== 'PIN') throw e; hinweis = e.message; }
   }
@@ -699,17 +701,21 @@ async function fingerEin() {
     k = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Haken dran', id: location.hostname }, timeout: 60000,
       user: { id: new TextEncoder().encode(ich.id), name: ich.name, displayName: ich.name }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, attestation: 'none' } });
-  } catch { throw new Error('Das Gerät hat nicht bestätigt. Tippe bitte noch einmal auf „Einschalten“.'); }
+  } catch { throw new Error('Das Gerät hat nicht bestätigt. Tippe bitte noch einmal auf „Einrichten“.'); }
   lager.setze('finger', { ...lager.hole('finger', {}), [ich.id]: zuText(k.rawId) }); fingerFrei = 0;
-  melde('Eingeschaltet. Aus dem Stand-by geht es jetzt auch mit Fingerabdruck oder Gesicht.');
+  if (ich.fingerWunsch) { ich.fingerWunsch = false; try { await api('nachrichten', { fingerWunsch: false }); } catch {} }
+  zeigeFingerHinweis();
+  melde('Eingerichtet. Aus dem Stand-by geht es jetzt auch mit Fingerabdruck oder Gesicht.');
 }
 function fingerAus() { const { [stand.ich.id]: weg, ...rest } = lager.hole('finger', {}); lager.setze('finger', rest); melde('Ausgeschaltet. Zum Entsperren gilt nur noch Deine PIN.'); }
-/* Einmal je Benutzer und Gerät darauf hinweisen, dass es bequemer geht */
-async function fingerTipp() {
-  const k = 'fingertipp-' + stand.ich.id;
-  if (fingerId() || lager.hole(k, false) || !await fingerMoeglich()) return;
-  lager.setze(k, true);
-  melde('Auf Deinem eigenen Gerät geht das auch mit Fingerabdruck oder Gesicht.', 'Einrichten', () => geheZu('konto'));
+/* Hat der Administrator in der Benutzerverwaltung den Fingerabdruck vorgesehen, steht das Angebot über der Liste, bis es eingerichtet oder für dieses Gerät abgelehnt ist */
+async function zeigeFingerHinweis() {
+  const h = $('#fingerhinweis'), id = stand.ich.id;
+  const an = stand.ich.fingerWunsch && sperrMin() && $('#pushhinweis').hidden && !fingerId() && !lager.hole('fingernein', []).includes(id) && await fingerMoeglich();
+  if (stand?.ich.id !== id) return;
+  h.hidden = !an;
+  $('.knopf', h).onclick = e => mitKnopf(e.target, fingerEin);
+  $('.zweit', h).onclick = () => { lager.setze('fingernein', [...lager.hole('fingernein', []), id]); h.hidden = true; melde('In Ordnung. Einrichten geht jederzeit unter Deinem Namen bei „Stand-by“.'); };
 }
 
 /* ---------- Liste ---------- */
@@ -753,7 +759,7 @@ function zeichneListe() {
     k.setAttribute('aria-pressed', !nurUngelesen && f === filter);
   });
 
-  zeigePushHinweis();
+  zeigePushHinweis(); zeigeFingerHinweis();
   const mitNeuen = stand.aufgaben.filter(a => neueFragen(a)), u = $('#ungelesen');
   if (!mitNeuen.length) nurUngelesen = false;
   u.hidden = !mitNeuen.length;

@@ -344,7 +344,7 @@ function zeigeKonto() {
       <p class="klein">Bist Du im Urlaub oder krank, warnt die App beim Zuweisen. Deine Vertretung ist in dieser Zeit für Deine Aufgaben mit zuständig und wird benachrichtigt.</p>
       ${abwFelder('k', stand.benutzer.find(n => n.id === ich.id) || {}, ich.id)}
       <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Abwesenheit speichern</button>${stand.benutzer.find(n => n.id === ich.id)?.abwBis ? '<button type="button" class="zweit" id="k-abwende">Abwesenheit beenden</button>' : ''}</div></form></section>` : ''}
-    <section class="abschnitt" id="k-sperre"><h3>Stand-by</h3><p class="klein">Nach ${stand.einstellungen.sperreNach || 15} Minuten ohne Bedienung sperrt sich die App. Du bleibst angemeldet und entsperrst sie mit Deiner PIN.</p><div id="k-finger"></div></section>
+    <section class="abschnitt" id="k-sperre"><h3>Stand-by</h3><p class="klein">${sperrMin() ? `Nach ${sperrMin()} Minuten ohne Bedienung sperrt sich die App. Du bleibst angemeldet und entsperrst sie mit Deiner PIN.` : 'Der Stand-by ist ausgeschaltet. Die App sperrt sich nicht von selbst.'}</p><div id="k-finger"></div></section>
     <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form>
       <p class="klein" id="k-pinhilfe" style="margin-top:10px">Bisherige PIN vergessen? Abmelden und auf der Anmeldeseite „PIN vergessen?“ wählen, dafür muss oben eine E-Mail-Adresse gespeichert sein. ${admin ? 'Sonst kann ein anderer Administrator unter „Benutzer“ eine neue Start-PIN für Dich erzeugen.' : 'Sonst erzeugt ein Administrator eine neue Start-PIN für Dich.'}</p></section>
     ${VERSION ? `<section class="abschnitt"><h3>App</h3>
@@ -370,13 +370,20 @@ function zeigeKonto() {
   }
   zeigePush(); zeigeFinger();
 }
-async function zeigeFinger() {
-  const da = await fingerMoeglich(), w = $('#k-finger'); if (!w || !da) return;
+/* Dieselbe Einrichtung an zwei Stellen: unter dem eigenen Namen (für alle) und in der Benutzerverwaltung beim eigenen Eintrag */
+async function zeigeFinger(w = $('#k-finger')) {
+  const da = await fingerMoeglich(); if (!w?.isConnected) return;
+  if (!sperrMin() || !da) {
+    w.innerHTML = w.id === 'k-finger' ? '' : `<p class="klein">${sperrMin() ? 'Auf diesem Gerät nicht möglich: Es bietet der App weder Fingerabdruck noch Gesichtserkennung an.' : 'Der Stand-by ist in den Einstellungen ausgeschaltet, deshalb wird kein Fingerabdruck gebraucht.'}</p>`;
+    return;
+  }
   const an = !!fingerId();
-  w.innerHTML = `<p class="klein" style="margin-top:8px">${an ? 'Auf diesem Gerät geht das auch mit Fingerabdruck oder Gesicht.' : `Schneller geht es mit dem Fingerabdruck oder Gesicht, das in diesem Gerät hinterlegt ist. <b>Nur auf Deinem eigenen Gerät einschalten:</b> Jeder, der dieses Gerät entsperren kann, kommt dann auch in Deinen Zugang.`}</p>
-    <button type="button" class="${an ? 'zweit' : 'knopf'}" style="margin-top:10px">${ic('finger')}${an ? 'Ausschalten' : 'Einschalten'}</button>`;
-  $('button', w).onclick = e => mitKnopf(e.currentTarget, async () => { if (an) fingerAus(); else await fingerEin(); if (sicht === 'konto') zeigeFinger(); });
+  w.innerHTML = `<p class="klein" style="margin-top:8px">${an ? '<b>Auf diesem Gerät eingerichtet.</b> Aus dem Stand-by geht es mit Fingerabdruck oder Gesicht oder mit der PIN.' : `Aus dem Stand-by geht es schneller mit dem Fingerabdruck oder Gesicht, das in diesem Gerät hinterlegt ist. <b>Nur auf Deinem eigenen Gerät einrichten:</b> Jeder, der dieses Gerät entsperren kann, kommt dann auch in Deinen Zugang.`}</p>
+    <button type="button" class="${an ? 'zweit' : 'knopf'}" style="margin-top:10px">${ic('finger')}${an ? 'Ausschalten' : 'Einrichten'}</button>`;
+  $('button', w).onclick = e => mitKnopf(e.currentTarget, async () => { if (an) fingerAus(); else await fingerEin(); zeigeFinger(w); });
 }
+const fingerFeld = n => `<label class="schalter"><input type="checkbox" id="n-finger" ${n?.fingerWunsch ? 'checked' : ''}>Fingerabdruck anbieten</label>
+    <p class="klein" style="margin-top:-8px">Der Abdruck bleibt im Gerät und lässt sich nicht aus der Ferne einrichten. Mit Haken steht auf dem Gerät der Person über der Aufgabenliste der Knopf „Einrichten“, bis sie ihn benutzt oder ablehnt.${sperrMin() ? '' : ' <b>Zurzeit ohne Wirkung:</b> Der Stand-by ist ausgeschaltet.'}</p>`;
 /* Benutzerverwaltung als eigene Seite: anlegen, ändern, Start-PIN erneuern, dazu der QR-Code zum Weitergeben der App */
 function zeigeBenutzer() {
   if (stand.ich.rolle !== 'admin') return gesperrt();
@@ -404,6 +411,7 @@ function nutzerForm(n) {
     <label>E-Mail (optional)<small>Für Benachrichtigungen und für „PIN vergessen“</small><input id="n-mail" type="email" maxlength="120" autocomplete="off" value="${esc(n?.email)}"></label>
     <label class="schalter"><input type="checkbox" id="n-aus" ${n?.ausfuehrend ? 'checked' : ''}>Erledigt Aufgaben (Ausführende)</label>
     <p class="klein" id="n-aushinweis" style="margin-top:-8px"></p>
+    ${selbst ? '<div id="n-fingerich"><h4>Fingerabdruck oder Gesicht</h4><div id="n-fingerort"></div></div>' : fingerFeld(n)}
     ${nachrFelder(n)}<p class="klein" style="margin-top:-6px">E-Mails kommen nur mit hinterlegter Adresse. ${PUSHTEXT}</p>
     ${n ? `<div id="n-abwfeld" style="display:grid;gap:14px">${abwFelder('n', n, n.id)}<p class="klein" style="margin-top:-8px">„bis“ leer lassen, wenn die Person da ist.</p></div>` : ''}
     ${n ? (n.aktiv ? '' : '<p class="klein" id="n-inaktiv"><b>Zurzeit inaktiv.</b> Eine Anmeldung ist nicht möglich.</p>')
@@ -414,6 +422,7 @@ function nutzerForm(n) {
       <button type="button" class="zweit" id="n-zurueck">Neue Start-PIN erzeugen</button></div>
       <div id="n-zugang" style="border-top:1px solid var(--linie);padding-top:12px"></div>`}</form>`;
   if (n && !selbst) nutzerZugang(n);
+  if (selbst) zeigeFinger($('#n-fingerort'));
   if (n) $('#n-rolle').value = n.rolle;
   // Der Hausmeister erledigt immer Aufgaben. Bei allen anderen entscheidet der Haken, ob man ihnen Aufgaben zuweisen kann.
   const ausAnsicht = () => {
@@ -430,7 +439,7 @@ function nutzerForm(n) {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; k.disabled = true;
     try {
       const r = await apiMitPin('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? n.aktiv : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked,
-        ...nachrWerte(w), ...(n ? {} : { pushWunsch: pushGewaehlt(w) }), ...(n ? { abwVon: $('#n-abwvon').value, abwBis: $('#n-abwbis').value, vertretung: $('#n-vertretung').value } : {}) } });
+        ...nachrWerte(w), ...(n ? {} : { pushWunsch: pushGewaehlt(w) }), ...(selbst ? {} : { fingerWunsch: $('#n-finger').checked }), ...(n ? { abwVon: $('#n-abwvon').value, abwBis: $('#n-abwbis').value, vertretung: $('#n-vertretung').value } : {}) } });
       if (r.pin) return zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Benutzer angelegt');
       if (sicht === 'benutzer') zeigeBenutzer();
       melde('Benutzer gespeichert.');
@@ -481,6 +490,7 @@ function nutzerVieleForm() {
     <label>Rolle für alle<select id="nv-rolle"><option value="mitarbeiter">Mitarbeiter: eintragen und rückfragen</option><option value="hausmeister">Hausmeister: zusätzlich erledigt melden</option><option value="admin">Administrator: alles und Benutzer verwalten</option></select></label>
     <label class="schalter"><input type="checkbox" id="nv-aus">Erledigen Aufgaben (Ausführende)</label>
     ${nachrFelder()}<p class="klein" style="margin-top:-6px">Gilt für alle, die hier angelegt werden. E-Mails kommen erst, wenn eine Adresse eingetragen ist. ${PUSHTEXT}</p>
+    ${fingerFeld()}
     <p class="klein">Jeder bekommt eine eigene zufällige Start-PIN. Die Zettel mit den PINs werden danach einmal angezeigt und lassen sich drucken.</p>
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Anlegen</button><button type="button" class="zweit" id="nv-ab">Abbrechen</button></div></form>`;
   $('#nv-rolle').onchange = $('#nv-aus').onchange = () => nachrZeilen(w, $('#nv-rolle').value, $('#nv-aus').checked); $('#nv-rolle').onchange();
@@ -489,7 +499,7 @@ function nutzerVieleForm() {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w), namen = $('#nv-namen').value.split('\n').map(x => x.trim()).filter(Boolean); f.textContent = '';
     if (namen.length > 100) { f.textContent = `Das sind ${namen.length} Namen. Bitte höchstens 100 auf einmal.`; return; }
     k.disabled = true; k.textContent = 'Wird angelegt';
-    try { const r = await apiMitPin('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked, ...nachrWerte(w), pushWunsch: pushGewaehlt(w) }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
+    try { const r = await apiMitPin('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked, ...nachrWerte(w), pushWunsch: pushGewaehlt(w), fingerWunsch: $('#n-finger').checked }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
     catch (x) { f.textContent = x.message; k.disabled = false; k.textContent = 'Anlegen'; }
   };
   $('#nv-namen').focus();

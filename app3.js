@@ -240,7 +240,8 @@ function zeigeEinstellungen() {
     <label class="schalter"><input type="checkbox" id="es-mail" ${es.tagesmail === false ? '' : 'checked'}>Tägliche E-Mail an die Administratoren</label>
     <p class="klein" style="margin-top:-10px">Sie kommt morgens und nur dann, wenn Aufgaben seit mindestens drei Tagen überfällig sind oder eine Wartung ansteht.</p>
     <h3 class="abschnitt" style="margin-top:6px">Stand-by</h3>
-    <label>App sperren nach<small>Gerechnet ab der letzten Bedienung, auf allen Geräten. Danach entsperrt man mit der PIN oder, wo eingeschaltet, mit Fingerabdruck oder Gesicht.</small><select id="es-sperre"><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option></select></label>
+    <label>App sperren nach<small>Gerechnet ab der letzten Bedienung, auf allen Geräten. Danach entsperrt man mit der PIN oder, wo eingerichtet, mit Fingerabdruck oder Gesicht.</small><select id="es-sperre"><option value="0">0 Minuten (ausgeschaltet)</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option></select></label>
+    <p class="klein" id="es-ohne" style="margin-top:-10px" hidden><b>Achtung:</b> Die App bleibt dann auf allen Geräten offen, bis sich jemand abmeldet. Auf einem gemeinsamen Gerät arbeitet jeder unter dem Namen des zuletzt Angemeldeten.</p>
     <h3 class="abschnitt" style="margin-top:6px">QR-Codes und Etiketten</h3>
     <label>Text unter dem Namen des Ortes<input id="es-qrtext" maxlength="60" value="${esc(es.qrText || STANDARD.qrText)}"></label>
     <label>Zusatzzeile<small>Zum Beispiel der Name der Klinik. Leer lassen für keine.</small><input id="es-qrzusatz" maxlength="40" value="${esc(es.qrZusatz)}"></label>
@@ -249,7 +250,7 @@ function zeigeEinstellungen() {
     <p class="klein" style="margin-top:-10px">Gelöscht werden auch Beschreibung, Notiz und Rückfragen der Fahrt. Dass sie stattfand, wann und wer gefahren ist, bleibt stehen.</p>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Speichern</button></form>
     ${DEMO ? '' : `<section class="abschnitt"><h3>Sicherungskopie</h3><p class="klein">Einmal pro Woche legt der Server eine Kopie aller Daten in Google Drive ab, im Ordner „Haken dran Sicherungen“. Die letzten acht bleiben erhalten. ${sich ? 'Letzte Kopie: ' + esc(tag(sich)) + '.' : 'Noch keine Kopie vorhanden, die erste entsteht am nächsten Morgen.'}</p></section>`}`;
-  $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0); $('#es-sperre').value = String(es.sperreNach || 15);
+  $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0); $('#es-sperre').value = String(sperrMin()); ($('#es-sperre').onchange = () => $('#es-ohne').hidden = $('#es-sperre').value !== '0')();
   $('#einstform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#einstform .fehler'); f.textContent = ''; k.disabled = true;
     try {
