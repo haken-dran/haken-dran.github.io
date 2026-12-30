@@ -5,7 +5,7 @@
       etwa 980 Punkte breit und alles winzig. Das wird hier erkannt und durch Vergrößern ausgeglichen.
       Falt-Handys melden nach dem Auf- oder Zuklappen oft noch die Breite des anderen Displays. Diese Angabe allein genügt deshalb nicht. */
 (function () {
-  var html = document.documentElement, GRENZE = 820;
+  var html = document.documentElement, GRENZE = 689; // ab 690 Punkten zwei Spalten, also auch auf dem Innendisplay eines Falt-Handys hochkant (rund 700)
   // Eigene Wahl für helle oder dunkle Darstellung (unter dem eigenen Namen, „App“), gleich hier, damit nichts aufblitzt
   try { var thema = JSON.parse(localStorage.getItem('hm-thema')); if (thema === 'light' || thema === 'dark') html.setAttribute('data-theme', thema); } catch (e) {}
   function abgeschaltet() { try { return localStorage.getItem('hm-ohneausgleich') === 'true'; } catch (e) { return false; } }
@@ -30,6 +30,7 @@
     html.style.zoom = f === 1 ? '' : f;
     if (f === 1) html.style.removeProperty('--hoch'); else html.style.setProperty('--hoch', Math.floor(m.hoehe / f) + 'px');
     html.classList.toggle('schmal', m.breite / f <= GRENZE);
+    html.classList.toggle('eng', m.breite / f > GRENZE && m.breite / f <= 820); // zwei Spalten auf wenig Platz
     m.aktiv = f !== 1; m.abgeschaltet = m.faktor !== 1 && !m.aktiv;
     return m;
   }

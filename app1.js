@@ -772,6 +772,9 @@ function zeichne() {
 function ordneFilter() {
   const w = $('#werkzeug .wahl'), fuenf = !$('[data-filter=meine]').hidden;
   w.classList.remove('zweireihig'); w.classList.toggle('fuenf', fuenf);
+  const eng = !fuenf && !document.documentElement.classList.contains('schmal'); // zwei Spalten: auch vier Knöpfe können zu breit sein
+  w.classList.toggle('vier', eng); w.classList.remove('zweimalzwei');
+  w.classList.toggle('zweimalzwei', eng && w.scrollWidth > w.clientWidth);
   w.classList.toggle('zweireihig', fuenf && w.scrollWidth > w.clientWidth);
 }
 let filterBreite = 0;
