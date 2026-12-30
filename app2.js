@@ -263,7 +263,7 @@ function zeigeFormular(art, zielId) {
   $('#aufgabenform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter || $('#aufgabenform button.knopf:last-of-type'), fe = $('#aufgabenform .fehler'), x = $('#f-wdh').value;
     if (f.arbeitet) { fe.textContent = 'Bitte einen Moment, ein Foto wird noch verarbeitet.'; return; }
-    fe.textContent = ''; k.disabled = true; const t = k.textContent; k.textContent = 'Wird gespeichert';
+    fe.textContent = ''; const t = k.textContent; arbeite(k, true, 'Wird gespeichert');
     // Bei einer Störung steht die Anlage vorn im Titel, damit die Liste für sich spricht
     const fahrt = istFahrt(), eingabe = $('#f-titel').value.trim() || (fahrt ? 'Fahrdienst' : ''), titel = stoer && !eingabe.toLowerCase().startsWith(stoer.name.toLowerCase()) ? stoer.name + ': ' + eingabe : eingabe;
     const aufgabe = { id: f.id, titel, ort: fahrt ? '' : $('#f-ort').value, ortId: fahrt ? '' : f.ortId, bereich: bw ? bw.value : '', beschreibung: $('#f-text').value, faellig: $('#f-datum').value, uhrzeit: $('#f-zeit').value,
@@ -283,7 +283,7 @@ function zeigeFormular(art, zielId) {
         zeichneListe();
         melde('Kein Netz. Die Aufgabe wird gesendet, sobald wieder Verbindung besteht.');
       } else fe.textContent = fehler.message;
-    } finally { k.disabled = false; k.textContent = t; }
+    } finally { arbeite(k, false); k.textContent = t; }
   };
 }
 /* Diktat über die Spracherkennung des Geräts. Erkennt Dringlichkeit und bekannte Orte im gesprochenen Text. */
@@ -436,14 +436,14 @@ function nutzerForm(n) {
   $('#n-rolle').onchange = $('#n-aus').onchange = ausAnsicht; ausAnsicht();
   $('#n-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
-    e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; k.disabled = true;
+    e.preventDefault(); const k = e.submitter, f = $('.fehler', w); f.textContent = ''; arbeite(k);
     try {
       const r = await apiMitPin('benutzerSpeichern', { benutzer: { id: n?.id, name: $('#n-name').value, rolle: $('#n-rolle').value, email: $('#n-mail').value, aktiv: n ? n.aktiv : true, ausfuehrend: $('#n-rolle').value !== 'hausmeister' && $('#n-aus').checked,
         ...nachrWerte(w), ...(n ? {} : { pushWunsch: pushGewaehlt(w) }), ...(selbst ? {} : { fingerWunsch: $('#n-finger').checked }), ...(n ? { abwVon: $('#n-abwvon').value, abwBis: $('#n-abwbis').value, vertretung: $('#n-vertretung').value } : {}) } });
       if (r.pin) return zeigeZugaenge([{ name: r.name, pin: r.pin }], [], 'Benutzer angelegt');
       if (sicht === 'benutzer') zeigeBenutzer();
       melde('Benutzer gespeichert.');
-    } catch (x) { f.textContent = x.message; k.disabled = false; }
+    } catch (x) { f.textContent = x.message; arbeite(k, false); }
   };
   if (n && !selbst) $('#n-zurueck').onclick = async e => {
     if (!await frage(`Neue Start-PIN für ${n.name} erzeugen? Die bisherige PIN gilt dann nicht mehr.`, 'Erzeugen', true)) return;
@@ -471,11 +471,11 @@ function nutzerZugang(n) {
       <p class="fehler" role="alert"></p><div class="reihe" style="margin:10px 0 0"><button type="button" class="${weg ? 'gefahr' : 'knopf'}" id="n-ja">${weg ? 'Endgültig löschen' : 'Auf inaktiv setzen'}</button><button type="button" class="zweit" id="n-nein">Abbrechen</button></div>`;
     $('#n-nein').onclick = () => nutzerZugang(n);
     $('#n-ja').onclick = async e => {
-      const f = $('.fehler', w), k = e.target; f.textContent = ''; k.disabled = true;
+      const f = $('.fehler', w), k = e.target; f.textContent = ''; arbeite(k);
       try {
         await apiMitPin('benutzerStatus', { id: n.id, art, an: $('#n-an')?.value || '' }, 120, weg ? `Zum Löschen von ${n.name} fragt die App zur Sicherheit noch einmal nach Deiner PIN.` : '');
         fertig(weg ? `${n.name} ist gelöscht.` : `${n.name} ist jetzt inaktiv.`);
-      } catch (x) { f.textContent = x.message; k.disabled = false; }
+      } catch (x) { f.textContent = x.message; arbeite(k, false); }
     };
     w.scrollIntoView({ block: 'nearest' });
   };
@@ -498,9 +498,9 @@ function nutzerVieleForm() {
   $('form', w).onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('.fehler', w), namen = $('#nv-namen').value.split('\n').map(x => x.trim()).filter(Boolean); f.textContent = '';
     if (namen.length > 100) { f.textContent = `Das sind ${namen.length} Namen. Bitte höchstens 100 auf einmal.`; return; }
-    k.disabled = true; k.textContent = 'Wird angelegt';
+    arbeite(k, true, 'Wird angelegt');
     try { const r = await apiMitPin('benutzerViele', { namen, rolle: $('#nv-rolle').value, ausfuehrend: $('#nv-aus').checked, ...nachrWerte(w), pushWunsch: pushGewaehlt(w), fingerWunsch: $('#n-finger').checked }, 240); zeigeZugaenge(r.neu || [], r.gab || []); }
-    catch (x) { f.textContent = x.message; k.disabled = false; k.textContent = 'Anlegen'; }
+    catch (x) { f.textContent = x.message; arbeite(k, false); k.textContent = 'Anlegen'; }
   };
   $('#nv-namen').focus();
 }
@@ -590,11 +590,11 @@ function zeigeAnlage(id) {
     <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button>${x && stand.ich.rolle === 'admin' ? '<button type="button" class="zweit rot" id="an-weg">Anlage löschen</button>' : ''}</div></form>`;
   if (x) $('#an-aufgabe').onclick = () => { vorgabe = { anlageId: x.id, wartung: true, titel: 'Wartung: ' + x.name, ort: x.ort, faellig: x.naechste }; location.hash = 'neu'; };
   $('#anlageform').onsubmit = async e => {
-    e.preventDefault(); const kn = e.submitter, f = $('#anlageform .fehler'); f.textContent = ''; kn.disabled = true;
+    e.preventDefault(); const kn = e.submitter, f = $('#anlageform .fehler'); f.textContent = ''; arbeite(kn);
     try {
       await api('anlageSpeichern', { anlage: { id: x?.id, name: $('#an-name').value, ort: $('#an-ort').value, firma: $('#an-firma').value, telefon: $('#an-tel').value, naechste: $('#an-datum').value, intervall: $('#an-iv').value, notiz: $('#an-notiz').value } });
       melde('Anlage gespeichert.'); if (sicht === 'anlage-' + id) geheZu('anlagen');
-    } catch (y) { f.textContent = y.message; kn.disabled = false; }
+    } catch (y) { f.textContent = y.message; arbeite(kn, false); }
   };
   if ($('#an-weg')) $('#an-weg').onclick = async e => {
     if (await frage(`Die Anlage „${x.name}“ löschen? Ihre Aufgaben bleiben erhalten.`, 'Löschen')) mitKnopf(e.target, async () => { await api('anlageLoeschen', { id: x.id }); if (sicht === 'anlage-' + id) geheZu('anlagen'); melde('Anlage gelöscht.'); });
@@ -623,8 +623,8 @@ function zeigeOrte() {
     $('#o-weg').onclick = async e => { if (await frage(`Den Ort „${o.name}“ löschen? Sein QR-Code funktioniert danach nicht mehr.`, 'Löschen')) mitKnopf(e.target, async () => { await api('ortLoeschen', { id: o.id }); ortInArbeit = ''; if (sicht === 'orte') zeigeOrte(); melde('Ort gelöscht.'); }); };
   }
   $('#ortform').onsubmit = async e => {
-    e.preventDefault(); const k = e.submitter, f = $('#ortform .fehler'); f.textContent = ''; k.disabled = true;
+    e.preventDefault(); const k = e.submitter, f = $('#ortform .fehler'); f.textContent = ''; arbeite(k);
     try { await api('ortSpeichern', { ort: { id: o?.id, name: $('#o-name').value, etage: $('#o-etage').value, bereich: $('#o-bereich').value } }); ortInArbeit = ''; if (sicht === 'orte') zeigeOrte(); melde('Ort gespeichert.'); }
-    catch (x) { f.textContent = x.message; k.disabled = false; }
+    catch (x) { f.textContent = x.message; arbeite(k, false); }
   };
 }

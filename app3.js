@@ -114,7 +114,7 @@ async function dymoDrucken(l, f, anzahl, knopf) {
   const lage = $('#dymo-lage'), halt = $('#dymo-halt'), gesamt = l.length * anzahl;
   const sage = (t, fehler) => { if (lage.isConnected) { lage.textContent = t; lage.className = fehler ? 'fehler' : 'klein'; } };
   if (gesamt > 3 && !await frage(`${gesamt} Etiketten drucken?`, 'Drucken', true)) return;
-  knopf.disabled = true; dymoHalt = false; sage('Suche das Dymo-Programm. Fragt der Browser nach Zugriff auf Geräte oder Apps auf diesem PC, bitte zulassen.');
+  arbeite(knopf); dymoHalt = false; sage('Suche das Dymo-Programm. Fragt der Browser nach Zugriff auf Geräte oder Apps auf diesem PC, bitte zulassen.');
   let fertig = 0;
   try {
     const basis = await dymoFinden();
@@ -143,10 +143,10 @@ async function dymoDrucken(l, f, anzahl, knopf) {
     }
     sage(fertig < l.length ? `Angehalten. Gedruckt: ${fertig} von ${l.length}.` : `${gesamt === 1 ? 'Ein Etikett' : gesamt + ' Etiketten'} an „${name}“ gesendet.`);
   } catch (e) { sage(`Das Dymo-Programm hat den Druck nicht angenommen (Code D4: ${e.message}).${fertig ? ` Gedruckt: ${fertig} von ${l.length}.` : ''}`, true); }
-  finally { knopf.disabled = false; if (halt) halt.hidden = true; }
+  finally { arbeite(knopf, false); if (halt) halt.hidden = true; }
 }
 async function qrBilderSpeichern(l, f, knopf) {
-  knopf.disabled = true;
+  arbeite(knopf);
   try {
     for (const o of l) {
       const a = document.createElement('a'), u = URL.createObjectURL(await qrEtikettBild(o, f));
@@ -154,7 +154,7 @@ async function qrBilderSpeichern(l, f, knopf) {
       setTimeout(() => URL.revokeObjectURL(u), 20000); await new Promise(r => setTimeout(r, 350));
     }
     melde(l.length === 1 ? 'Das Etikett ist als Bild gespeichert.' : `${l.length} Etiketten sind als Bilder gespeichert.`);
-  } finally { knopf.disabled = false; }
+  } finally { arbeite(knopf, false); }
 }
 function zeigeQr(id) {
   const anlage = id === 'anlagen' || id.startsWith('anlage-');
@@ -252,12 +252,12 @@ function zeigeEinstellungen() {
     ${DEMO ? '' : `<section class="abschnitt"><h3>Sicherungskopie</h3><p class="klein">Einmal pro Woche legt der Server eine Kopie aller Daten in Google Drive ab, im Ordner „Haken dran Sicherungen“. Die letzten acht bleiben erhalten. ${sich ? 'Letzte Kopie: ' + esc(tag(sich)) + '.' : 'Noch keine Kopie vorhanden, die erste entsteht am nächsten Morgen.'}</p></section>`}`;
   $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0); $('#es-sperre').value = String(sperrMin()); ($('#es-sperre').onchange = () => $('#es-ohne').hidden = $('#es-sperre').value !== '0')();
   $('#einstform').onsubmit = async e => {
-    e.preventDefault(); const k = e.submitter, f = $('#einstform .fehler'); f.textContent = ''; k.disabled = true;
+    e.preventDefault(); const k = e.submitter, f = $('#einstform .fehler'); f.textContent = ''; arbeite(k);
     try {
       await api('einstellungenSpeichern', { bereiche: $('#es-bereiche').value.split('\n'), schnell: $('#es-schnell').value.split('\n'), tagesmail: $('#es-mail').checked,
         morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value, erinnern: $('#es-erinnern').checked, sperreNach: +$('#es-sperre').value, appName: $('#es-name').value });
       melde('Einstellungen gespeichert.'); if (sicht === 'einstellungen') zeigeEinstellungen();
-    } catch (x) { f.textContent = x.message; k.disabled = false; }
+    } catch (x) { f.textContent = x.message; arbeite(k, false); }
   };
 }
 
@@ -270,14 +270,14 @@ function zeigeExport() {
     <div class="zwei eng"><label>Von<input type="date" id="x-von" required value="${esc(merk.exVon || h.slice(0, 8) + '01')}"></label><label>Bis<input type="date" id="x-bis" required value="${esc(merk.exBis || h)}"></label></div>
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Tabelle herunterladen</button></form>`;
   $('#exportform').onsubmit = async e => {
-    e.preventDefault(); const k = e.submitter, f = $('#exportform .fehler'), von = merk.exVon = $('#x-von').value, bis = merk.exBis = $('#x-bis').value; f.textContent = ''; k.disabled = true;
+    e.preventDefault(); const k = e.submitter, f = $('#exportform .fehler'), von = merk.exVon = $('#x-von').value, bis = merk.exBis = $('#x-bis').value; f.textContent = ''; arbeite(k);
     try {
       const r = await api('export', { von, bis }, 120);
       if (!r.aufgaben.length) throw new Error('In diesem Zeitraum gibt es keine Aufgaben.');
       const a = document.createElement('a'), u = URL.createObjectURL(new Blob(['\ufeff' + exportTabelle(r.aufgaben)], { type: 'text/csv;charset=utf-8' }));
       a.href = u; a.download = `Haken dran ${von} bis ${bis}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 20000);
       melde(`${r.aufgaben.length === 1 ? '1 Aufgabe' : r.aufgaben.length + ' Aufgaben'} als Tabelle gespeichert.`);
-    } catch (x) { f.textContent = x.message; } finally { k.disabled = false; }
+    } catch (x) { f.textContent = x.message; } finally { arbeite(k, false); }
   };
 }
 function exportTabelle(aufgaben) {
@@ -323,14 +323,14 @@ function zeigeLoeschen() {
     e.preventDefault(); const k = e.submitter, f = $('#loeschform .fehler'), w = wahl(), pin = $('#l-pin').value; f.textContent = '';
     if (!anzahl) { f.textContent = 'Dazu gibt es nichts zu löschen.'; return; }
     if (!await frage(`${anzahl === 1 ? '1 Aufgabe' : anzahl + ' Aufgaben'} ${w.alles ? '(auch offene) ' : ''}endgültig löschen?`, 'Endgültig löschen')) return;
-    k.disabled = true;
+    arbeite(k);
     try {
       let summe = 0, r;
       do { r = await api('bereinigen', { ...w, pin }, 180); summe += r.geloescht; $('#l-zahl').textContent = `${summe} gelöscht, ${r.rest} folgen noch. Bitte die App geöffnet lassen.`; } while (r.rest > 0 && r.geloescht > 0);
       archiv = []; archivFragen = []; archivWeiter = true;
       melde(`${summe === 1 ? '1 Aufgabe wurde' : summe + ' Aufgaben wurden'} gelöscht.`);
       if (sicht === 'loeschen') zeigeLoeschen();
-    } catch (x) { if ($('#loeschform')) { f.textContent = x.message; k.disabled = false; $('#l-pin').value = ''; } }
+    } catch (x) { if ($('#loeschform')) { f.textContent = x.message; arbeite(k, false); $('#l-pin').value = ''; } }
   };
 }
 const SEITEN = { konto: zeigeKonto, anlagen: zeigeAnlagen, anlage: zeigeAnlage, orte: zeigeOrte, benutzer: zeigeBenutzer, qr: zeigeQr, bericht: zeigeBericht, export: zeigeExport, einstellungen: zeigeEinstellungen, loeschen: zeigeLoeschen };
@@ -382,12 +382,12 @@ async function zeigeExtern() {
     e.preventDefault(); const k = e.submitter, f = $('#externform .fehler'), fehlt = teile.filter(x => !x.ok).length; f.textContent = '';
     let grund = '';
     if (fehlt) { grund = await frageOffen(teile, 'fertig'); if (grund === null) return; }
-    k.disabled = true;
+    arbeite(k);
     try {
       const x = await ruf({ aktion: 'externMelden', link, name: $('#x-name').value, notiz: $('#x-notiz').value, grund, fotos }, 90);
       if (!x.ok) throw new Error(x.fehler);
       w.innerHTML = '<h2>Vielen Dank</h2><p style="margin-top:10px">Die Meldung ist angekommen. Der Hausmeister prüft die Arbeit und schließt die Aufgabe ab.</p>';
-    } catch (y) { f.textContent = y.message; k.disabled = false; }
+    } catch (y) { f.textContent = y.message; arbeite(k, false); }
   };
 }
 

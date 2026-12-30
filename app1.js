@@ -394,10 +394,18 @@ async function apiMitPin(aktion, daten, sekunden, wozu) {
     if (eigenePin === null) throw new Error('Abgebrochen. Es wurde nichts geändert.');
   }
 }
+/* Solange der Server arbeitet, dreht sich im gedrückten Knopf ein Kreis, und er nimmt keinen zweiten Druck an. Mit text steht daneben, was gerade geschieht. */
+function arbeite(k, an = true, text = '') {
+  if (!k) return;
+  k.disabled = an; k.classList.toggle('arbeitet', an); k.classList.toggle('mittext', an && !!text);
+  if (an) k.setAttribute('aria-busy', 'true'); else k.removeAttribute('aria-busy');
+  if (an && text) k.textContent = text;
+}
+addEventListener('touchstart', () => {}, { passive: true }); // erst damit zeigen iPhone und iPad gedrückte Knöpfe sofort an (:active)
 async function mitKnopf(knopf, fn) {
   if (knopf?.disabled) return;
-  if (knopf) knopf.disabled = true;
-  try { await fn(); } catch (e) { melde(e.message); } finally { if (knopf) knopf.disabled = false; }
+  if (knopf) arbeite(knopf);
+  try { await fn(); } catch (e) { melde(e.message); } finally { if (knopf) arbeite(knopf, false); }
 }
 
 /* ---------- Fotos ---------- */
@@ -466,12 +474,14 @@ async function verkleinere(datei) {
   } finally { URL.revokeObjectURL(url); }
 }
 async function nimmFotos(input, liste, max) {
-  const dateien = [...input.files]; input.value = '';
+  const dateien = [...input.files], k = [...(input.closest('.feld,section') || document).querySelectorAll('.paar button')].at(input.hasAttribute('capture') ? 0 : -1); input.value = '';
+  if (dateien.length) arbeite(k); // das Verkleinern dauert auf älteren Handys einen Moment
   for (const d of dateien) {
     if (liste.length >= max) { melde(`Höchstens ${max} Fotos.`); break; }
     try { const jpeg = await verkleinere(d); if (liste.length < max) liste.push({ jpeg }); }
     catch { melde('Dieses Bild kann nicht gelesen werden.'); }
   }
+  arbeite(k, false);
 }
 function zeigeMini(w, liste) {
   if (!w) return;
@@ -515,14 +525,14 @@ function zeigeVergessen(name) {
     <p class="klein">Ohne hinterlegte E-Mail-Adresse hilft ein Administrator: Er erzeugt unter „Benutzer“ eine neue Start-PIN.</p></form>`;
   $('#v-ab').onclick = () => abgemeldet('');
   $('#vergessenform').onsubmit = async e => {
-    e.preventDefault(); const k = e.submitter, f = $('#vergessenform .fehler'); f.textContent = ''; k.disabled = true;
+    e.preventDefault(); const k = e.submitter, f = $('#vergessenform .fehler'); f.textContent = ''; arbeite(k);
     try {
       const r = await ruf({ aktion: 'pinVergessen', name: $('#v-name').value });
       if (!r.ok) throw new Error(r.fehler);
       w.innerHTML = `<div id="vergessenfertig"><h2>Sieh in Dein Postfach</h2><p>${DEMO ? 'In der Demo werden keine E-Mails verschickt.' : 'Wenn für diesen Namen eine E-Mail-Adresse hinterlegt ist, ist der Link jetzt unterwegs. Er gilt 60 Minuten.'}</p>
         <p class="klein" style="margin-top:8px">Nichts angekommen? Sieh im Spam-Ordner nach oder wende Dich an einen Administrator.</p><div class="reihe"><button type="button" class="knopf" id="v-ab">Zur Anmeldung</button></div></div>`;
       $('#v-ab').onclick = () => abgemeldet('');
-    } catch (x) { f.textContent = x.message; k.disabled = false; }
+    } catch (x) { f.textContent = x.message; arbeite(k, false); }
   };
   $('#v-name').focus();
 }
@@ -541,12 +551,12 @@ function zeigeNeuePin() {
   $('#neuepin').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#neuepin .fehler'); f.textContent = '';
     if ($('#p-neu').value !== $('#p-zwei').value) { f.textContent = 'Die beiden PINs sind verschieden.'; return; }
-    k.disabled = true;
+    arbeite(k);
     try {
       const r = await ruf({ aktion: 'pinNeuSetzen', code, neu: $('#p-neu').value });
       if (!r.ok) throw new Error(r.fehler);
       weg(); token = r.token; lager.setze('token', token); bedient(); uebernimm(r.stand); melde('Deine neue PIN ist gespeichert.');
-    } catch (x) { f.textContent = x.message; k.disabled = false; }
+    } catch (x) { f.textContent = x.message; arbeite(k, false); }
   };
 }
 /* QR-Code vom Zugangszettel: Name und Start-PIN stehen hinter dem #. Sie werden sofort aus der Adresse entfernt. */
@@ -567,14 +577,14 @@ async function nutzeZugang() {
   anmelden(name, pin, $('#anmeldeform .knopf'));
 }
 async function anmelden(name, pin, knopf) {
-  const f = $('#anmeldung .fehler'); f.textContent = ''; knopf.disabled = true;
+  const f = $('#anmeldung .fehler'); f.textContent = ''; arbeite(knopf);
   try {
     token = '';
     const r = await ruf({ aktion: 'anmelden', name, pin });
     if (!r.ok) throw new Error(r.fehler);
     token = r.token; lager.setze('token', token); bedient();
     if (r.pinNeu) zeigePinPflicht(); else uebernimm(r.stand);
-  } catch (e) { f.textContent = e.message; } finally { knopf.disabled = false; }
+  } catch (e) { f.textContent = e.message; } finally { arbeite(knopf, false); }
 }
 const pinFelder = altText => `<label>${altText}<input id="p-alt" type="password" inputmode="numeric" autocomplete="current-password" required></label>
   <label>Neue PIN<small>6 bis 12 Ziffern</small><input id="p-neu" type="password" inputmode="numeric" autocomplete="new-password" required></label>
@@ -583,9 +593,9 @@ function pinForm(form, fertig) {
   form.onsubmit = async e => {
     e.preventDefault(); const f = $('.fehler', form), k = e.submitter; f.textContent = '';
     if ($('#p-neu').value !== $('#p-zwei').value) { f.textContent = 'Die beiden neuen PINs sind verschieden.'; return; }
-    k.disabled = true;
+    arbeite(k);
     try { await api('pinAendern', { alt: $('#p-alt').value, neu: $('#p-neu').value }); fertig(); }
-    catch (x) { f.textContent = x.message; } finally { k.disabled = false; }
+    catch (x) { f.textContent = x.message; } finally { arbeite(k, false); }
   };
 }
 function zeigePinPflicht() {
@@ -655,14 +665,14 @@ function zeigeStandby() {
       <div class="sperrfuss"><button type="button" class="linkknopf" id="s-anderer">Anderer Benutzer</button><button type="button" class="linkknopf" id="s-vergessen">PIN vergessen?</button></div></form>`;
   const f = $('.fehler', d);
   $('#s-form').onsubmit = async e => {
-    e.preventDefault(); const k = $('#s-los'); f.textContent = ''; k.disabled = true;
+    e.preventDefault(); const k = $('#s-los'); f.textContent = ''; arbeite(k);
     try {
       await api('entsperren', { pin: $('#s-pin').value });
       entsperrt();
     } catch (x) {
       if (!standby) return; // die Sitzung war zu Ende, die Anmeldeseite steht schon da
       f.textContent = !x.netz ? x.message : 'Keine Verbindung. Die PIN prüft der Server.' + (finger ? ' Ohne Netz geht es mit dem Fingerabdruck.' : '');
-      $('#s-pin').value = ''; $('#s-pin').focus(); k.disabled = false;
+      $('#s-pin').value = ''; $('#s-pin').focus(); arbeite(k, false);
     }
   };
   if (finger) $('#s-finger').onclick = () => fragFinger();
@@ -680,7 +690,7 @@ async function wechsle(knopf, vergessen) {
     $('#sperre .fehler').textContent = `${stand.ich.name} hat eine Eingabe noch nicht gespeichert. Beim Wechsel geht sie verloren. Zum Fortfahren noch einmal tippen.`;
     return;
   }
-  knopf.disabled = true;
+  arbeite(knopf);
   const bleibt = /^#(melden|stoerung)-/.test(location.hash) && !offen; // über einen QR-Code gekommen: Die Meldung schreibt, wer sich jetzt anmeldet
   try { await api('abmelden'); } catch {}
   if (!bleibt) geheZu('liste');
@@ -876,6 +886,7 @@ $('#links').addEventListener('click', e => {
 $('#suche').addEventListener('input', () => stand && zeichneListe());
 $('#bereichwahl').addEventListener('change', e => { bereich = e.target.value; lager.setze('bereich', bereich); zeichneListe(); });
 $('#personwahl').addEventListener('change', e => { person = e.target.value; lager.setze('person', person); zeichneListe(); });
+const zustandLaeuft = {}; // Aufgabe → Status, der gerade gespeichert wird
 function raeumeAuf(id) {
   delete pruefung[id]; delete abschluss[id];
   Object.keys(merk).forEach(k => { if (k.endsWith('-' + id)) delete merk[k]; });
@@ -900,7 +911,7 @@ const erledige = (id, knopf) => mitKnopf(knopf, async () => {
   raeumeAuf(id);
   const neu = finde(id), f = neu && stand.aufgaben.find(x => x.id === neu.folge), maengel = (neu?.ergebnis || []).filter(x => !x.ok).length;
   melde(maengel ? `Rundgang abgeschlossen. ${maengel === 1 ? 'Aus 1 Mangel wurde eine Aufgabe' : 'Aus ' + maengel + ' Mängeln wurden Aufgaben'}.`
-    : f ? `Erledigt. Nächster Termin: ${tag(f.faellig)}` : 'Als erledigt gemeldet.', 'Rückgängig', () => mitKnopf(null, () => api('wiederOeffnen', { id })));
+    : f ? `Erledigt. Nächster Termin: ${tag(f.faellig)}` : 'Als erledigt gemeldet.', 'Rückgängig', () => { melde('Wird rückgängig gemacht.'); mitKnopf(null, async () => { await api('wiederOeffnen', { id }); melde('Die Aufgabe ist wieder offen.'); }); });
 });
 
 /* ---------- Rechtes Blatt ---------- */
@@ -977,13 +988,16 @@ function zeigeAufgabe(a, neu) {
         <button type="button" class="knopf" data-tun="erledigen" style="width:100%;min-height:50px" ${fehlt ? 'disabled' : ''}>${ic('haken')}Rundgang abschließen</button></section>`;
     } else {
       abschluss[id] ||= { fotos: [] };
+      // Der gewählte Status ist sofort blau: der gerade gespeicherte, „Wartet auf“ bei offenem Eingabefeld, sonst der vom Server
+      const lz = zustandLaeuft[id], feld = merk['wz-' + id], gewaehlt = lz ?? (feld ? 'wartet' : a.zustand || '');
+      const status = (z, mehr, text) => `<button type="button" ${mehr} aria-pressed="${gewaehlt === z}" ${lz === undefined ? '' : 'disabled'} ${lz === z ? 'class="arbeitet" aria-busy="true"' : ''}>${text}</button>`;
       // Notiz und Foto stehen gleich bereit; wer nichts dazu sagen will, tippt nur auf den Knopf
       tun = `<section class="block kasten" id="a-fertig"><textarea id="e-notiz" data-m="notiz-${esc(id)}" maxlength="1000" placeholder="Notiz (optional): Was wurde gemacht?" aria-label="Notiz zur Erledigung" style="min-height:66px">${esc(merk['notiz-' + id])}</textarea>
         <div class="fotos" id="e-fotos" style="margin-top:10px"></div><div class="paar" style="margin-top:10px"><button type="button" class="zweit nurhandy" data-tun="ekamera">${ic('kamera')}Foto aufnehmen</button><button type="button" class="zweit" data-tun="efoto">${ic('bild')}Bild auswählen</button></div>
         <input type="file" id="e-kamera" accept="image/*" capture="environment" hidden><input type="file" id="e-datei" accept="image/*" hidden>
         <button type="button" class="knopf" data-tun="erledigen" style="width:100%;min-height:50px;margin-top:14px">${ic('haken')}Als erledigt melden</button></section>
-        <div class="status"><span class="klein">Status</span><div class="wahl" role="group" aria-label="Status der Aufgabe"><button type="button" data-zustand="" aria-pressed="${!a.zustand}">Offen</button><button type="button" data-zustand="arbeit" aria-pressed="${a.zustand === 'arbeit'}">In Arbeit</button><button type="button" data-tun="wartet" aria-pressed="${a.zustand === 'wartet'}">Wartet auf …</button></div></div>
-        ${merk['wz-' + id] ? `<form id="wartetform" class="reihe" style="margin-top:10px"><input id="w-text" data-m="wartet-${esc(id)}" maxlength="120" placeholder="Worauf? Zum Beispiel Material oder Firma" aria-label="Worauf wird gewartet?" value="${esc(merk['wartet-' + id])}" style="flex:1 1 200px;width:auto"><button class="knopf">Speichern</button></form>` : ''}`;
+        <div class="status"><span class="klein">Status</span><div class="wahl" role="group" aria-label="Status der Aufgabe">${status('', 'data-zustand=""', 'Offen')}${status('arbeit', 'data-zustand="arbeit"', 'In Arbeit')}${status('wartet', 'data-tun="wartet"', 'Wartet auf …')}</div></div>
+        ${merk['wz-' + id] ? `<form id="wartetform" class="reihe" style="margin-top:10px"><input id="w-text" data-m="wartet-${esc(id)}" maxlength="120" placeholder="Worauf? Zum Beispiel Material oder Firma" aria-label="Worauf wird gewartet?" value="${esc(merk['wartet-' + id])}" style="flex:1 1 200px;width:auto" ${lz === undefined ? '' : 'readonly'}><button class="knopf${lz === 'wartet' ? ' arbeitet" disabled aria-busy="true' : ''}">Speichern</button>${a.zustand === 'wartet' ? '' : '<p class="klein" style="flex:1 1 100%">„Wartet auf“ gilt, sobald Du auf „Speichern“ tippst.</p>'}</form>` : ''}`;
     }
     if (a.art !== 'fahrt' && intern()) firma = `<section class="abschnitt nichtdrucken"><h3>Fremdfirma</h3>
       ${merk['link-' + id] ? `<label>Link für die Firma<input readonly id="x-link" value="${esc(merk['link-' + id])}"></label>
@@ -1027,13 +1041,15 @@ function zeigeAufgabe(a, neu) {
   // Kommt eine Antwort erst an, wenn schon etwas anderes offen ist, bleibt das Blatt, wie es ist
   const malen = () => { if (sicht !== 'aufgabe-' + id) return; letztesBlatt = ''; zeigeAufgabe(finde(id), false); };
   const setzeZustand = async (zustand, text) => {
-    try { await api('zustand', { id, zustand, text }); }
+    zustandLaeuft[id] = zustand; malen();
+    try { await api('zustand', { id, zustand, text }); delete merk['wz-' + id]; melde('Status gespeichert.'); }
     catch (e) {
       const jetzt = stand?.aufgaben.find(x => x.id === id); // die Aufgabe, wie sie jetzt im Stand liegt; „a“ stammt vom Zeichnen
       if (!e.netz || !jetzt) throw e;
+      delete merk['wz-' + id];
       await merke('zustand', jetzt, 'zustand', { id, zustand, text });
       melde('Kein Netz. Der Status ist vorgemerkt und wird gesendet, sobald wieder Verbindung besteht.');
-    }
+    } finally { delete zustandLaeuft[id]; malen(); }
   };
   const t = $('#fragetext');
   if (t) {
@@ -1077,14 +1093,13 @@ function zeigeAufgabe(a, neu) {
   };
   if ($('#wartetform')) $('#wartetform').onsubmit = e => {
     e.preventDefault();
-    mitKnopf(e.submitter, async () => { await setzeZustand('wartet', merk['wartet-' + id] || ''); delete merk['wz-' + id]; malen(); });
+    mitKnopf(e.submitter, async () => { await setzeZustand('wartet', merk['wartet-' + id] || ''); });
   };
   b.querySelectorAll('[data-punkt]').forEach(k => k.onclick = () => { pruefung[id][k.dataset.punkt].ok = k.dataset.ok === '1'; malen(); if (k.dataset.ok === '0') $('#p' + k.dataset.punkt)?.focus(); });
   b.querySelectorAll('[data-zustand]').forEach(k => k.onclick = () => mitKnopf(k, async () => {
-    const z = k.dataset.zustand, offenesFeld = merk['wz-' + id];
-    delete merk['wz-' + id];
-    if (!z && !a.zustand) { if (offenesFeld) malen(); return; } // steht schon auf „Offen“
-    await setzeZustand(a.zustand === z ? '' : z, '');
+    const z = k.dataset.zustand;
+    if (z === (a.zustand || '')) { if (merk['wz-' + id]) { delete merk['wz-' + id]; malen(); } return; } // steht schon darauf
+    await setzeZustand(z, '');
   }));
   b.querySelectorAll('[data-tun]').forEach(k => k.onclick = async () => {
     const was = k.dataset.tun;

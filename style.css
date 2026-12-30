@@ -37,6 +37,15 @@ button,.knopf,.leise{min-height:44px;border-radius:10px;border:0;padding:9px 16p
 .zweit.rot{color:var(--rot)} /* führt erst zu einer Nachfrage; der rote Knopf dort löscht dann wirklich */
 @media(hover:hover){.knopf:hover{background:var(--blau2)}.zweit:hover{background:var(--flaeche2)}.gefahr:hover{background:#9c270c}}
 button:disabled{opacity:.55;cursor:wait}
+/* Rückmeldung beim Drücken: sofort sichtbar eingedrückt; solange der Server arbeitet, ein drehender Kreis statt der Beschriftung */
+button:not(:disabled):active,.knopf:active,.leise:active{transform:scale(.97);filter:brightness(.9)}
+button.arbeitet.arbeitet{position:relative;opacity:1;color:transparent}
+button.arbeitet::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid var(--link);border-right-color:transparent;animation:dreht .7s linear infinite}
+button.arbeitet.mittext::after{position:static;margin:0}
+.knopf.arbeitet::after,.gefahr.arbeitet::after{border-color:#fff #fff0 #fff #fff}.knopf.arbeitet.mittext{color:#fff}#aufgabenform #f-los.arbeitet::after{border-color:#14202f #14202f00 #14202f #14202f}button.haken.arbeitet::after{display:none}
+/* In einer Auswahl bleibt die Beschriftung stehen: Der gewählte Knopf ist sofort blau, unten läuft ein Streifen */
+.wahl button.arbeitet{color:#fff;overflow:hidden}.wahl button.arbeitet::after{left:0;top:auto;bottom:0;width:40%;height:3px;margin:0;border:0;border-radius:2px;background:#ffc233;animation:laeuft 1s ease-in-out infinite alternate}
+@keyframes dreht{to{transform:rotate(360deg)}}@keyframes laeuft{to{left:60%}}
 .zweit[aria-pressed=true]{background:var(--blau);color:#fff}
 :focus-visible{outline:3px solid var(--fokus);outline-offset:2px}
 input:not([type=checkbox],[type=radio]),textarea,select{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--rand);border-radius:10px;background:var(--bg);transition:border-color .12s,box-shadow .12s}
