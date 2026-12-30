@@ -95,15 +95,19 @@ async function ruf(req, sekunden = 45) {
   finally { clearTimeout(uhr); }
 }
 async function api(aktion, daten = {}, sekunden) {
-  const req = { ...daten, aktion, token }, r = await ruf(req, sekunden);
+  // Der Server schickt nur, was sich seit dem eigenen Stand geändert hat (ab); Benutzer, Orte und Einstellungen nur in neuer Fassung (kh)
+  const req = { ...daten, aktion, token, ...(stand && !daten.voll && { ab: stand.rev, kh: stand.kh }) }, r = await ruf(req, sekunden);
   if (!r.ok) {
     if (r.code === 'ANMELDEN') abgemeldet(r.fehler);
     if (r.code === 'PIN_NEU') zeigePinPflicht();
     throw Object.assign(new Error(r.fehler), { code: r.code });
   }
-  if (r.stand && token === req.token) uebernimm(r.stand);
+  if (r.stand && token === req.token && !uebernimm(r.stand)) await holeVoll();
   return r;
 }
+/* Passt das Geänderte nicht zum eigenen Stand (die Prüfsumme stimmt nicht), holt das Gerät einmal alles */
+let vollLaeuft = null;
+function holeVoll() { return vollLaeuft ||= api('sync', { voll: true }).catch(() => {}).finally(() => { vollLaeuft = null; }); }
 function netz(ok) {
   if (ok === netzOk) return;
   netzOk = ok; hinweis();
@@ -113,12 +117,15 @@ function hinweis() {
   h.hidden = netzOk && !DEMO; h.className = netzOk ? 'ruhig' : '';
   h.textContent = !netzOk ? 'Keine Verbindung. Du siehst den zuletzt geladenen Stand.' : 'Demo mit Beispieldaten. Änderungen bleiben nur auf diesem Gerät.';
 }
+/* Übernimmt, was der Server schickt: den ganzen Stand oder nur das Geänderte (teil). Ergebnis false: Der Teil passt nicht, bitte alles holen. */
 function uebernimm(neu) {
-  if (stand && stand.ich.id === neu.ich.id && neu.rev < stand.rev) return;
-  stand = ergaenze(neu); vormerken();
+  if (stand && neu.rev < stand.rev && (neu.teil || stand.ich.id === neu.ich.id)) return true; // eine überholte Antwort
+  if (neu.teil && !(neu = fuegeZusammen(stand, neu))) return false;
+  stand = ergaenze(neu); fragenIndex = null; vormerken();
   lager.setze('stand', stand);
   if (!lager.hole('gelesen-' + stand.ich.id)) lager.setze('gelesen-' + stand.ich.id, { ab: DEMO ? '' : new Date().toISOString() });
   zeichne();
+  return true;
 }
 let laeuft = false;
 async function abgleich() {
@@ -215,13 +222,13 @@ async function sendeSchlange() {
 
 /* ---------- Datum und Text ---------- */
 const TZ = 'Europe/Berlin';
-const uhrJetzt = () => new Date().toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
-const heute = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
-const tag = s => new Date(s + 'T12:00:00Z').toLocaleDateString('de-DE', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
-const stempel = iso => {
-  const d = new Date(iso), datum = d.toLocaleDateString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
-  return datum + ', ' + d.toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) + ' Uhr';
-};
+// Ein Format anzulegen ist teuer, es zu benutzen nicht: Die Liste braucht mehrere je Zeile, deshalb wird jedes nur einmal angelegt
+const formate = {}, format = (sprache, wie) => formate[sprache + JSON.stringify(wie)] ||= new Intl.DateTimeFormat(sprache, { timeZone: TZ, ...wie });
+const ZEIT = { hour: '2-digit', minute: '2-digit' }, DATUM = { day: '2-digit', month: '2-digit', year: 'numeric' };
+const uhrJetzt = () => format('de-DE', ZEIT).format(new Date());
+const heute = () => format('sv-SE', {}).format(new Date());
+const tag = s => format('de-DE', { weekday: 'short', ...DATUM }).format(new Date(s + 'T12:00:00Z'));
+const stempel = iso => { const d = new Date(iso); return format('de-DE', DATUM).format(d) + ', ' + format('de-DE', ZEIT).format(d) + ' Uhr'; };
 const wer = id => stand.benutzer.find(b => b.id === id)?.name || 'Unbekannt';
 function rhythmus(w) {
   if (!w) return '';
@@ -237,7 +244,7 @@ function termin(a) {
 function terminKurz(a) {
   const h = heute(), t = a.faellig;
   const wann = t === h ? 'Heute' : t === terminNr(h, 'tage', 1, 1) ? 'Morgen' : t === terminNr(h, 'tage', -1, 1) ? 'Gestern'
-    : new Date(t + 'T12:00:00Z').toLocaleDateString('de-DE', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit', ...(t.slice(0, 4) !== h.slice(0, 4) && { year: 'numeric' }) });
+    : format('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', ...(t.slice(0, 4) !== h.slice(0, 4) && { year: 'numeric' }) }).format(new Date(t + 'T12:00:00Z'));
   return wann + (a.uhrzeit ? ', ' + a.uhrzeit + ' Uhr' : '');
 }
 const rang = a => (a.faellig || '9') + ' ' + (a.uhrzeit || '99'); // Reihenfolge nach Tag und Uhrzeit, Termine vor Aufgaben ohne Uhrzeit
@@ -266,7 +273,18 @@ const alleAufgaben = () => stand.aufgaben.concat(archiv.filter(a => !stand.aufga
 const ortVon = a => stand.orte.find(o => o.id === a.ortId) || (a.ort ? stand.orte.find(o => o.name.toLowerCase() === a.ort.toLowerCase()) : undefined);
 const etageVon = a => ortVon(a)?.etage || '';
 const zustandText = a => a.zustand === 'arbeit' ? 'In Arbeit' : a.zustand === 'wartet' ? 'Wartet' + (a.zustandText ? ': ' + a.zustandText : '') : a.zustand === 'extern' ? 'Firma meldet fertig' : '';
-const fragenZu = id => stand.nachrichten.concat(archivFragen).filter(n => n.aufgabe === id).sort((a, b) => a.am < b.am ? -1 : 1);
+/* Rückfragen je Aufgabe, nach Zeit geordnet. Die Zuordnung entsteht einmal je Stand, nicht bei jeder Zeile der Liste neu. */
+let fragenIndex = null;
+const KEINE = [];
+function fragenZu(id) {
+  if (!fragenIndex || fragenIndex.n !== stand.nachrichten || fragenIndex.a !== archivFragen) {
+    const m = new Map();
+    for (const n of stand.nachrichten.concat(archivFragen)) { const l = m.get(n.aufgabe); if (l) l.push(n); else m.set(n.aufgabe, [n]); }
+    m.forEach(l => l.sort((a, b) => a.am < b.am ? -1 : 1));
+    fragenIndex = { n: stand.nachrichten, a: archivFragen, m };
+  }
+  return fragenIndex.m.get(id) || KEINE;
+}
 /* Zuständig ist, wem die Aufgabe zugewiesen wurde. Ohne Zuweisung ist es der Hausmeister. */
 const zustSelbst = (a, w) => a.fuer ? a.fuer === w.id : w.rolle === 'hausmeister';
 const abwesend = (b, t) => !!b?.abwBis && b.abwBis >= (t || heute()) && (!b.abwVon || b.abwVon <= (t || heute()));
@@ -841,7 +859,7 @@ $('#links').addEventListener('click', e => {
   if (v) frage('Diese noch nicht gesendete Meldung verwerfen?', 'Verwerfen').then(ja => ja && verwirf(schlange.find(x => x.id === v.dataset.verwerfen)));
   if (ar) mitKnopf(ar, async () => {
     const r = await api('archiv', { vor: archiv.length ? archiv.at(-1).erledigtAm : undefined });
-    archiv.push(...r.aufgaben); archivFragen.push(...r.nachrichten); archivWeiter = r.weiter;
+    archiv.push(...r.aufgaben); archivFragen = archivFragen.concat(r.nachrichten); archivWeiter = r.weiter;
     if (!r.aufgaben.length) melde('Im Archiv liegen keine älteren Aufgaben.');
     zeichneListe();
   });
@@ -863,9 +881,10 @@ const erledige = (id, knopf) => mitKnopf(knopf, async () => {
   try { await api('erledigen', daten, 90); try { navigator.vibrate && navigator.vibrate(12); } catch {} }
   catch (e) {
     kreis?.classList.remove('laeuft');
-    if (!e.netz || !stand.aufgaben.includes(a)) throw e;
+    const jetzt = stand?.aufgaben.find(x => x.id === id); // die Aufgabe, wie sie jetzt im Stand liegt: Inzwischen kann ein Abgleich gelaufen sein
+    if (!e.netz || !jetzt || jetzt.status !== 'offen') throw e;
     // Ohne Netz, zum Beispiel im Keller: vormerken, es zählt der Zeitpunkt jetzt
-    await merke('erledigt', a, 'erledigen', { ...daten, am: new Date().toISOString() });
+    await merke('erledigt', jetzt, 'erledigen', { ...daten, am: new Date().toISOString() });
     raeumeAuf(id);
     return melde('Kein Netz. Die Meldung ist vorgemerkt und wird gesendet, sobald wieder Verbindung besteht.');
   }
@@ -1001,8 +1020,9 @@ function zeigeAufgabe(a, neu) {
   const setzeZustand = async (zustand, text) => {
     try { await api('zustand', { id, zustand, text }); }
     catch (e) {
-      if (!e.netz || !stand.aufgaben.includes(a)) throw e;
-      await merke('zustand', a, 'zustand', { id, zustand, text });
+      const jetzt = stand?.aufgaben.find(x => x.id === id); // die Aufgabe, wie sie jetzt im Stand liegt; „a“ stammt vom Zeichnen
+      if (!e.netz || !jetzt) throw e;
+      await merke('zustand', jetzt, 'zustand', { id, zustand, text });
       melde('Kein Netz. Der Status ist vorgemerkt und wird gesendet, sobald wieder Verbindung besteht.');
     }
   };

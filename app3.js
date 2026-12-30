@@ -194,7 +194,7 @@ function zeigeBericht() {
   b.innerHTML = kopf('Auswertung', 'konto') + `<form id="berichtform" class="reihe nichtdrucken" style="margin-top:0"><input type="month" id="b-monat" value="${esc(monat)}" aria-label="Monat" placeholder="2026-12" style="flex:1 1 160px;width:auto"><button class="knopf">Anzeigen</button></form><div id="b-inhalt" aria-live="polite"><p class="leer">Wird geladen</p></div>`;
   $('#berichtform').onsubmit = e => { e.preventDefault(); merk.monat = $('#b-monat').value; zeigeBericht(); };
   const balken = (titel, l) => l.length ? `<h3 class="abschnitt" style="margin-bottom:8px">${titel}</h3>${l.map(([n, z]) => `<div class="balken"><span>${esc(n)}</span><span><i style="width:${Math.round(z / l[0][1] * 100)}%"></i></span><b>${z}</b></div>`).join('')}` : '';
-  const d = t => t ? t.split('-').reverse().join('.') : '', rot = n => n ? `<b class="spaet">${n}</b>` : '0';
+  const rot = n => n ? `<b class="spaet">${n}</b>` : '0';
   const dk = t => { const [j, m, tg] = t.split('-'); return `${esc(tg)}.${esc(m)}.<span class="jahr">${esc(j)}</span>`; }; // auf schmalen Displays ohne Jahr
   api('bericht', { monat }).then(({ bericht: r }) => {
     if (sicht !== 'bericht' || !$('#b-inhalt')) return;
@@ -446,16 +446,52 @@ async function pruefeUpdate(art) {
   $('#update span').textContent = `Eine neue Version ist verfügbar (${gefunden}).`;
   $('#update').hidden = false;
 }
+/* Deckt die App zu, solange die neue Fassung geladen wird. Als Fenster ganz oben, damit es auch über dem Stand-by liegt. */
+function zeigeWarten(text) {
+  let d = $('#warten');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'warten'; d.setAttribute('role', 'status');
+    d.innerHTML = $('#start')?.innerHTML || '<b>Haken dran</b><p id="starttext"></p>';
+    d.querySelector('button')?.remove(); d.querySelector('p').removeAttribute('id');
+    d.addEventListener('cancel', x => x.preventDefault());
+    document.body.append(d);
+  }
+  d.querySelector('p').textContent = text;
+  if (!d.open) d.showModal();
+}
+const frageSw = (sw, nachricht, ms) => new Promise(f => {
+  const k = new MessageChannel(), uhr = setTimeout(() => f(null), ms);
+  k.port1.onmessage = x => { clearTimeout(uhr); f(x.data); };
+  try { sw.postMessage(nachricht, [k.port2]); } catch { clearTimeout(uhr); f(null); }
+});
+/* Holt die neue Fassung und lädt die App erst neu, wenn sie vollständig bereitliegt. Klappt das nicht, läuft die bisherige weiter. */
+let aktualisiert = false;
 async function aktualisiere() {
-  $('#update button').disabled = true;
-  try { sessionStorage.setItem('hm-update', neueVersion); } catch {}
+  if (aktualisiert) return;
+  aktualisiert = true; $('#update button').disabled = true;
+  zeigeWarten('Update wird geladen, bitte warten');
+  let fertig = false;
   try {
-    await Promise.all(APP_DATEIEN.map(d => fetch(d, { cache: 'reload' }))); // frische Dateien am Browser-Zwischenspeicher vorbei holen
-    if ('caches' in self) for (const n of await caches.keys()) if (n.startsWith('hausmeister-')) await caches.delete(n);
-    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
-    if (reg) await reg.update();
+    const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration(), sw = reg && reg.active;
+    if (sw && await frageSw(sw, { typ: 'kann' }, 3000)) {
+      // Der Service Worker lädt alles in einen eigenen Speicher und schaltet erst um, wenn nichts fehlt
+      fertig = (await frageSw(sw, { typ: 'update' }, 40000))?.ok === true; // dauert es länger, lädt er im Hintergrund zu Ende: Der nächste Start nimmt dann die neue Fassung
+    } else {
+      // Ohne Service Worker: die Dateien am Zwischenspeicher des Browsers vorbei holen. Erst wenn alle da sind, wird neu geladen.
+      const l = await Promise.all(APP_DATEIEN.map(d => fetch(d, { cache: 'reload' })));
+      fertig = l.every(r => r.ok);
+      if (fertig && reg) await reg.update();
+    }
   } catch {}
-  location.reload();
+  if (fertig) {
+    try { sessionStorage.setItem('hm-update', neueVersion); sessionStorage.removeItem('hm-update-fertig'); } catch {}
+    return location.reload();
+  }
+  // nicht gelungen (meist fehlt das Netz): mit der bisherigen Fassung weiterarbeiten und es später erneut anbieten
+  try { sessionStorage.setItem('hm-update', neueVersion); sessionStorage.setItem('hm-update-fertig', neueVersion); } catch {}
+  aktualisiert = false; $('#update button').disabled = false; $('#warten')?.close();
+  $('#update span').textContent = `Eine neue Version ist verfügbar (${neueVersion}).`; $('#update').hidden = false;
+  melde('Das Update ließ sich gerade nicht laden. Die App läuft mit der bisherigen Version weiter.');
 }
 if (ALS_APP) {
   $('#update button').onclick = aktualisiere;
@@ -466,6 +502,7 @@ if (ALS_APP) {
 /* ---------- Start ---------- */
 function start() {
   $('#fassung').textContent = VERSION;
+  startFertig();
   if (istExtern()) return zeigeExtern();
   if (istZugang()) return nutzeZugang();
   if (istNeuePin()) return zeigeNeuePin();
@@ -473,8 +510,19 @@ function start() {
   else if (token) api('sync', {}).catch(e => { if (token && !$('#pinpflicht')) abgemeldet(e.message); });
   else abgemeldet('');
 }
+/* Das Startbild weicht, sobald die App etwas zeigt. Läuft jetzt eine andere Fassung als beim letzten Start, sagt die App es einmal. */
+function startFertig() {
+  const s = $('#start'), h = window.hmStart;
+  if (!s || s.hidden) return;
+  s.hidden = true;
+  if (h) clearTimeout(h.uhr);
+  try { if (h?.update) sessionStorage.setItem('hm-update-fertig', h.update); } catch {}
+  const zuletzt = lager.hole('fassung', '');
+  if (zuletzt !== VERSION) lager.setze('fassung', VERSION);
+  if (ALS_APP && VERSION && (zuletzt ? zuletzt !== VERSION : h?.update === VERSION)) setTimeout(() => melde(`Die App wurde aktualisiert (${VERSION}).`), 400);
+}
 hinweis();
 start();
 speicher.hole('schlange').then(v => { if (Array.isArray(v) && v.length) { schlange = v; if (stand && !istExtern()) { vormerken(); zeichne(); } sendeSchlange(); } });
-if (ALS_APP && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (ALS_APP && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 pruefeUpdate('start');

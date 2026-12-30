@@ -59,7 +59,7 @@ function schnellFertig() {
 async function speichereSchnell(liste) {
   const es = stand.einstellungen, alt = es.schnell;
   es.schnell = liste; zeichneSchnell();
-  try { await api('einstellungenSpeichern', { bereiche: es.bereiche, schnell: liste, tagesmail: es.tagesmail !== false }); }
+  try { await api('einstellungenSpeichern', { schnell: liste }); } // nur die Knöpfe: Alles andere könnte gerade jemand anders geändert haben
   catch (e) { if (stand) { stand.einstellungen.schnell = alt; zeichneSchnell(); } melde(e.message); return false; }
   zeichneSchnell(true);
   return true;
