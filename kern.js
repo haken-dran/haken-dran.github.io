@@ -308,6 +308,15 @@ function fotoFrei_(db, fotoIds) {
   db.alle('Aufgaben').forEach(function (a) { alleFotos_(a).forEach(function (f) { belegt[f] = 1; }); });
   fotoIds.forEach(function (f) { if (!belegt[f]) db.fotoLoeschen(f); });
 }
+/* Rückfragen: Hat ein Empfänger die Nachricht noch vor sich? Vor Version 23 gab es keine Lesevermerke; solche Nachrichten bleiben, wie sie sind. */
+function liest_(n, ich) { return !!n.an && n.an.indexOf(ich.id) >= 0 && !(n.gelesen = n.gelesen || {})[ich.id]; }
+function frageOffen_(n) { return !!n.an && !n.an.some(function (x) { return (n.gelesen || {})[x]; }); }
+function eigeneFrage_(req, db, ich) {
+  var n = finde_(db, 'Rueckfragen', req.id, 'Diese Nachricht gibt es nicht mehr.');
+  pruefe(n.von === ich.id && sieht_(finde_(db, 'Aufgaben', n.aufgabe), ich), 'Ändern und löschen kann nur, wer die Nachricht geschrieben hat.');
+  pruefe(frageOffen_(n), 'Die Nachricht wurde schon gelesen und lässt sich nicht mehr ändern oder löschen.');
+  return n;
+}
 function finde_(db, tab, id, text) {
   var x = db.alle(tab).filter(function (o) { return o.id === id; })[0];
   pruefe(x, text || 'Diese Aufgabe gibt es nicht mehr.');
@@ -633,15 +642,44 @@ var AKTIONEN = {
     var verlauf = db.alle('Rueckfragen').filter(function (n) { return n.aufgabe === a.id; });
     if (verlauf.some(function (n) { return n.id === id; })) return;
     pruefe(sieht_(a, ich) && (darf_(a, ich) || (a.erstelltVon === ich.id && verlauf.length)), 'Rückfragen stellt, wer für die Aufgabe zuständig ist. Antworten kann, wer sie eingetragen hat.');
-    db.setze('Rueckfragen', { id: id, aufgabe: a.id, von: ich.id, am: db.jetzt(), text: t });
+    verlauf.forEach(function (n) { if (liest_(n, ich)) { n.gelesen[ich.id] = db.jetzt(); db.setze('Rueckfragen', n); } }); // wer antwortet, hat gelesen
     // Die Frage geht an den Ersteller, dessen Antwort an alle, die gefragt haben
     // Ist der Ersteller nicht mehr aktiv, springen die Administratoren ein
     var ersteller = db.alle('Benutzer').filter(function (b) { return b.id === a.erstelltVon; })[0], fehlt = !ersteller || !ersteller.aktiv;
     var antwort = ich.id === a.erstelltVon || (fehlt && ich.rolle === 'admin' && verlauf.some(function (n) { return n.von !== ich.id; }));
-    benachrichtige_(db, antwort ? verlauf.map(function (n) { return n.von; }) : fehlt ? rolle_(db, ['admin']) : [a.erstelltVon],
+    var an = (antwort ? verlauf.map(function (n) { return n.von; }) : fehlt ? rolle_(db, ['admin']) : [a.erstelltVon]).filter(function (x, i, l) { return x !== ich.id && l.indexOf(x) === i; });
+    // „an“ und „gelesen“: Solange kein Empfänger die Nachricht geöffnet hat, kann der Absender sie ändern oder löschen
+    db.setze('Rueckfragen', { id: id, aufgabe: a.id, von: ich.id, am: db.jetzt(), text: t, an: an, gelesen: {} });
+    benachrichtige_(db, an,
       (antwort ? 'Antwort' : 'Rückfrage') + ' zu: ' + kurz_(a),
       ich.name + (antwort ? ' hat auf Deine Rückfrage geantwortet' : fehlt ? ' hat eine Rückfrage zu einer Aufgabe von ' + (ersteller ? ersteller.name : 'jemandem') + '. Der Zugang ist nicht mehr aktiv, deshalb bekommst Du sie' : ' hat eine Rückfrage zu Deiner Aufgabe') +
         (a.art === 'fahrt' ? '. Der Text steht in der App.\n\nAufgabe: ' + kurz_(a) : ':\n\n' + t + '\n\nAufgabe: ' + a.titel + (a.ort ? '\nOrt: ' + a.ort : '')), a.id, ich.id, 'fragen');
+  },
+
+  /* Ein Empfänger hat die Aufgabe mit den Rückfragen geöffnet. „ids“ nennt je Nachricht den Stand, den er gesehen hat:
+     Wurde sie gerade geändert, gilt sie erst als gelesen, wenn auch der neue Text angezeigt wurde. */
+  fragenGelesen: function (req, db, ich) {
+    var a = finde_(db, 'Aufgaben', req.aufgabe), ids = req.ids || {}, neu = 0;
+    if (sieht_(a, ich)) db.alle('Rueckfragen').forEach(function (n) {
+      if (n.aufgabe !== a.id || !liest_(n, ich) || !Object.prototype.hasOwnProperty.call(ids, n.id) || ids[n.id] !== (n.rev || 0)) return;
+      n.gelesen[ich.id] = db.jetzt(); db.setze('Rueckfragen', n); neu++;
+    });
+    if (!neu) return { still: true };
+  },
+  rueckfrageAendern: function (req, db, ich) {
+    var n = eigeneFrage_(req, db, ich), a = finde_(db, 'Aufgaben', n.aufgabe), t = text_(req.text, 1000);
+    pruefe(t, 'Bitte einen Text eingeben.');
+    if (t === n.text) return { still: true };
+    n.text = t; n.geaendert = db.jetzt();
+    db.setze('Rueckfragen', n);
+    // Der alte Text steht womöglich schon in einer E-Mail, deshalb erfahren die Empfänger die Änderung
+    benachrichtige_(db, n.an, 'Geändert: ' + (n.von === a.erstelltVon ? 'Antwort' : 'Rückfrage') + ' zu: ' + kurz_(a),
+      ich.name + ' hat den Text geändert' + (a.art === 'fahrt' ? '. Er steht in der App.\n\nAufgabe: ' + kurz_(a) : ':\n\n' + t + '\n\nAufgabe: ' + a.titel + (a.ort ? '\nOrt: ' + a.ort : '')), a.id, ich.id, 'fragen');
+  },
+  rueckfrageLoeschen: function (req, db, ich) {
+    var n = eigeneFrage_(req, db, ich), a = finde_(db, 'Aufgaben', n.aufgabe);
+    db.loesche('Rueckfragen', n.id);
+    db.setze('Aufgaben', a); // neuer Stempel: Die Geräte übernehmen damit alle Rückfragen dieser Aufgabe neu, ohne die gelöschte
   },
 
   linkErstellen: function (req, db, ich) {
