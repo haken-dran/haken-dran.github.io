@@ -123,7 +123,11 @@ body:has(#extern:not([hidden])) #hilfeknopf{display:none}
 #werkzeug{display:flex;flex-wrap:wrap;gap:10px}#suche{flex:1 1 130px}
 #bereichwahl,#personwahl{flex:0 1 150px;width:auto}
 /* Am PC bleiben Filter und der Knopf zum Eintragen stehen, wenn die Liste rollt */
-@media(min-height:640px){html:not(.schmal) #links{padding-top:0}html:not(.schmal) #werkzeug{position:sticky;top:0;z-index:2;padding:18px 0 12px;background:var(--grund)}}
+@media(min-height:640px){html:not(.schmal,.teil) #links{padding-top:0}html:not(.schmal,.teil) #werkzeug{position:sticky;top:0;z-index:2;padding:18px 0 12px;background:var(--grund)}}
+#fest,#feinfilter{display:contents}
+/* Falt-Handy und Tablet mit zwei Spalten: Nur Filterknöpfe und „Aufgabe eintragen“ bleiben stehen, Bereich, Person und Suche rollen mit */
+.teil #werkzeug{display:contents}.teil :is(#fest,#feinfilter){display:flex;flex-wrap:wrap;gap:10px}.teil #feinfilter{padding-top:2px}.teil #fest{margin:0 -8px;padding:0 8px 10px;background:var(--grund)}
+.teilfest #links{padding-top:0}.teilfest #fest{position:sticky;top:0;z-index:2;padding-top:14px}
 /* Wichtigste Aktion: eigene Farbe (Grün heißt erledigt, Rot überfällig) und so breit wie die Spalte */
 #werkzeug #neuknopf{flex:1 0 100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;min-height:50px;background:#ffc233;color:#14202f}
 #werkzeug #neuknopf:hover{background:#f5b21a}

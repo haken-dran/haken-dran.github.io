@@ -23,7 +23,7 @@
       faktor = breite / geraet;
       if (!(faktor > 1.15)) faktor = 1; else if (faktor > 4) faktor = 4;
     }
-    return { breite: breite, hoehe: hoehe, geraet: geraet, faktor: Math.round(faktor * 1000) / 1000 };
+    return { breite: breite, hoehe: hoehe, geraet: geraet, finger: finger, faktor: Math.round(faktor * 1000) / 1000 };
   }
   function anwenden() {
     var m = messen(), f = abgeschaltet() ? 1 : m.faktor;
@@ -31,6 +31,10 @@
     if (f === 1) html.style.removeProperty('--hoch'); else html.style.setProperty('--hoch', Math.floor(m.hoehe / f) + 'px');
     html.classList.toggle('schmal', m.breite / f <= GRENZE);
     html.classList.toggle('eng', m.breite / f > GRENZE && m.breite / f <= 820); // zwei Spalten auf wenig Platz
+    // Zwei Spalten am Touch-Display: nur Filterknöpfe und „Aufgabe eintragen“ bleiben stehen, der Rest rollt mit der Liste.
+    // Ein normales Handy im Querformat ist auch dafür zu niedrig.
+    var teil = m.finger && m.breite / f > GRENZE;
+    html.classList.toggle('teil', teil); html.classList.toggle('teilfest', teil && m.hoehe / f >= 500);
     m.aktiv = f !== 1; m.abgeschaltet = m.faktor !== 1 && !m.aktiv;
     return m;
   }

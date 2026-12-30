@@ -770,6 +770,9 @@ function zeichne() {
 }
 /* Wer Aufgaben erledigt, hat fünf Knöpfe. Passen sie nicht nebeneinander, stehen drei oben und zwei darunter. */
 function ordneFilter() {
+  // Am Touch-Display mit zwei Spalten steht „Aufgabe eintragen“ gleich unter den Filterknöpfen, sonst unter der Suche
+  const n = $('#neuknopf'), platz = document.documentElement.classList.contains('teil') ? $('#fest') : $('#werkzeug');
+  if (n.parentNode !== platz) platz.append(n);
   const w = $('#werkzeug .wahl'), fuenf = !$('[data-filter=meine]').hidden;
   w.classList.remove('zweireihig'); w.classList.toggle('fuenf', fuenf);
   const eng = !fuenf && !document.documentElement.classList.contains('schmal'); // zwei Spalten: auch vier Knöpfe können zu breit sein
@@ -778,7 +781,7 @@ function ordneFilter() {
   w.classList.toggle('zweireihig', fuenf && w.scrollWidth > w.clientWidth);
 }
 let filterBreite = 0;
-new ResizeObserver(([e]) => { const b = Math.round(e.contentRect.width); if (b !== filterBreite) { filterBreite = b; ordneFilter(); } }).observe($('#werkzeug'));
+new ResizeObserver(([e]) => { const b = Math.round(e.contentRect.width); if (b !== filterBreite) { filterBreite = b; ordneFilter(); } }).observe($('#links'));
 function zeichneListe() {
   const h = heute(), offen = stand.aufgaben.filter(a => a.status === 'offen');
   setzeUnterzeile();

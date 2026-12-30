@@ -55,12 +55,16 @@
 <main id="arbeit" hidden>
   <section id="links" aria-label="Aufgabenliste">
     <div id="werkzeug">
+      <div id="fest">
       <div class="wahl" role="group" aria-label="Anzeige">
         <button type="button" data-filter="tag" hidden>Heute</button><button type="button" data-filter="meine" hidden>Für mich</button><button type="button" data-filter="von" hidden>Von mir</button><button type="button" data-filter="offen">Alle offenen</button><button type="button" data-filter="alle">Alle</button>
       </div>
+      </div>
+      <div id="feinfilter">
       <select id="bereichwahl" aria-label="Nach Bereich filtern" hidden></select>
       <select id="personwahl" aria-label="Nach zuständiger Person filtern" hidden></select>
       <input id="suche" type="search" placeholder="Suchen" aria-label="Aufgaben durchsuchen">
+      </div>
       <a href="#neu" class="knopf" id="neuknopf">Aufgabe eintragen</a>
     </div>
     <button type="button" id="ungelesen" hidden></button>
