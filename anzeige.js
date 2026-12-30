@@ -2,7 +2,8 @@
    0. Setzt die gewählte Darstellung (hell oder dunkel).
    1. Setzt die Klasse „schmal“ für die Ansicht mit einer Spalte (Handy, Frontdisplay eines Falt-Handys).
    2. Manche Browser liefern auch auf kleinen Displays die breite PC-Ansicht (Einstellung „Desktopwebsite“). Die Seite ist dann
-      etwa 980 Punkte breit und alles winzig. Das wird hier erkannt und durch Vergrößern ausgeglichen. */
+      etwa 980 Punkte breit und alles winzig. Das wird hier erkannt und durch Vergrößern ausgeglichen.
+      Falt-Handys melden nach dem Auf- oder Zuklappen oft noch die Breite des anderen Displays. Diese Angabe allein genügt deshalb nicht. */
 (function () {
   var html = document.documentElement, GRENZE = 820;
   // Eigene Wahl für helle oder dunkle Darstellung (unter dem eigenen Namen, „App“), gleich hier, damit nichts aufblitzt
@@ -12,7 +13,10 @@
     var breite = window.innerWidth || html.clientWidth, hoehe = window.innerHeight || html.clientHeight, geraet = breite, faktor = 1;
     var apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var finger = !!window.matchMedia && matchMedia('(pointer:coarse)').matches;
-    if (finger && !apple && screen.width > 0) {
+    // Nur die PC-Ansicht vergrößern: Sie ist mindestens 950 Punkte breit oder wird vom Browser verkleinert dargestellt.
+    // Ist die Seite genau so breit wie das Display hoch, wurde das Gerät nur gedreht und meldet noch die alte Lage.
+    var verkleinert = !!window.visualViewport && visualViewport.scale < 0.9, gedreht = Math.abs(breite - screen.height) < 3 && !verkleinert;
+    if (finger && !apple && screen.width > 0 && (breite >= 950 || verkleinert) && !gedreht) {
       geraet = screen.width;
       // Geteilter Bildschirm: Das Fenster ist schmaler als das Display
       if (window.outerWidth >= 200 && window.outerWidth < geraet) geraet = window.outerWidth;
@@ -30,9 +34,12 @@
     return m;
   }
   anwenden();
-  ['resize', 'orientationchange', 'pageshow'].forEach(function (e) { window.addEventListener(e, anwenden); });
-  document.addEventListener('visibilitychange', anwenden);
-  if (window.visualViewport && visualViewport.addEventListener) visualViewport.addEventListener('resize', anwenden);
-  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', anwenden);
+  // Beim Klappen und Drehen kommen die neuen Maße manchmal verspätet und ohne weiteres Ereignis: einige Male nachmessen
+  var uhren = [];
+  function gleich() { anwenden(); uhren.forEach(clearTimeout); uhren = [150, 500, 1200].map(function (ms) { return setTimeout(anwenden, ms); }); }
+  ['resize', 'orientationchange', 'pageshow'].forEach(function (e) { window.addEventListener(e, gleich); });
+  document.addEventListener('visibilitychange', gleich);
+  if (window.visualViewport && visualViewport.addEventListener) visualViewport.addEventListener('resize', gleich);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', gleich);
   window.hmAnzeige = { messen: messen, anwenden: anwenden };
 })();
