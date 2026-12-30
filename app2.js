@@ -431,7 +431,7 @@ function nutzerForm(n) {
     k.disabled = hm;
     nachrZeilen(w, $('#n-rolle').value, k.checked);
     if ($('#n-abwfeld')) $('#n-abwfeld').style.display = hm || k.checked ? 'grid' : 'none';
-    $('#n-aushinweis').textContent = hm ? 'Der Hausmeister erledigt immer Aufgaben. Alles ohne eigene Zuweisung geht an ihn.' : 'Mit Haken lassen sich dieser Person Aufgaben zuweisen. Sie bekommt dafür die Ansichten „Heute“ und „Meine“.';
+    $('#n-aushinweis').textContent = hm ? 'Der Hausmeister erledigt immer Aufgaben. Alles ohne eigene Zuweisung geht an ihn.' : 'Mit Haken lassen sich dieser Person Aufgaben zuweisen. Sie bekommt dafür die Ansichten „Heute“ und „Für mich“.';
   };
   $('#n-rolle').onchange = $('#n-aus').onchange = ausAnsicht; ausAnsicht();
   $('#n-ab').onclick = () => w.innerHTML = '';

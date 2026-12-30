@@ -25,7 +25,7 @@ const ergaenze = s => { if (s) { s.orte ||= []; s.anlagen ||= []; s.einstellunge
 let token = lager.hole('token', ''), stand = token ? ergaenze(lager.hole('stand', null)) : null;
 let filter = lager.hole('filter', ''), bereich = lager.hole('bereich', ''), person = lager.hole('person', ''), nurUngelesen = false;
 // Lädt ein Gerät noch die Seite einer älteren Fassung (zum Beispiel aus dem Zwischenspeicher), fehlen ihr diese beiden Bedienelemente
-if (!document.querySelector('[data-filter=meine]')) document.querySelector('[data-filter=offen]')?.insertAdjacentHTML('beforebegin', '<button type="button" data-filter="meine" hidden>Meine</button>');
+if (!document.querySelector('[data-filter=meine]')) document.querySelector('[data-filter=offen]')?.insertAdjacentHTML('beforebegin', '<button type="button" data-filter="meine" hidden>Für mich</button>');
 if (!document.querySelector('[data-filter=von]')) document.querySelector('[data-filter=offen]')?.insertAdjacentHTML('beforebegin', '<button type="button" data-filter="von" hidden>Von mir</button>');
 if (!document.querySelector('#personwahl')) document.querySelector('#bereichwahl')?.insertAdjacentHTML('afterend', '<select id="personwahl" aria-label="Nach zuständiger Person filtern" hidden></select>');
 /* Das Logo: gemalter Punkt mit Haken und der Schriftzug in Pinselschrift, als Pfade gezeichnet (keine Schriftdatei nötig) */
@@ -737,7 +737,7 @@ async function zeigeFingerHinweis() {
 }
 
 /* ---------- Liste ---------- */
-const FILTER = { tag: 'Heute', meine: 'Meine', von: 'Von mir', offen: 'Alle offenen', alle: 'Alle' };
+const FILTER = { tag: 'Heute', meine: 'Für mich', von: 'Von mir', offen: 'Alle offenen', alle: 'Alle' };
 function zeichne() {
   if (!stand || standby || istExtern()) return;
   $('#anmeldung').hidden = $('#extern').hidden = true; $('#anmeldung').innerHTML = '';
@@ -749,14 +749,22 @@ function zeichne() {
   setzeKopf(name);
   zeichneListe(); zeichneBlatt();
 }
+/* Wer Aufgaben erledigt, hat fünf Knöpfe. Passen sie nicht nebeneinander, stehen drei oben und zwei darunter. */
+function ordneFilter() {
+  const w = $('#werkzeug .wahl'), fuenf = !$('[data-filter=meine]').hidden;
+  w.classList.remove('zweireihig'); w.classList.toggle('fuenf', fuenf);
+  w.classList.toggle('zweireihig', fuenf && w.scrollWidth > w.clientWidth);
+}
+let filterBreite = 0;
+new ResizeObserver(([e]) => { const b = Math.round(e.contentRect.width); if (b !== filterBreite) { filterBreite = b; ordneFilter(); } }).observe($('#werkzeug'));
 function zeichneListe() {
   const h = heute(), offen = stand.aufgaben.filter(a => a.status === 'offen');
   setzeUnterzeile();
   const aus = !!stand.ich.ausfuehrend, admin = stand.ich.rolle === 'admin';
-  if (!filter || (filter === 'tag' && !intern() && !aus) || (filter === 'meine' && !aus) || (filter === 'von' && aus)) filter = aus && !admin ? 'tag' : 'offen';
+  if (!filter || (filter === 'tag' && !intern() && !aus) || (filter === 'meine' && !aus)) filter = aus && !admin ? 'tag' : 'offen';
   $('[data-filter=tag]').hidden = !intern() && !aus;
   $('[data-filter=meine]').hidden = !aus;
-  $('[data-filter=von]').hidden = aus; // wer selbst erledigt, hat „Heute“ und „Meine“; alle anderen finden hier ihre eigenen Meldungen
+  $('[data-filter=von]').hidden = false; // was man selbst gemeldet hat, sieht jeder
   const bereiche = [...new Set([...stand.einstellungen.bereiche, ...stand.aufgaben.map(a => a.bereich).filter(Boolean)])];
   const bw = $('#bereichwahl'), wahl = '<option value="">Alle Bereiche</option>' + bereiche.map(b => `<option>${esc(b)}</option>`).join('');
   if (!bereiche.includes(bereich)) bereich = '';
@@ -767,15 +775,16 @@ function zeichneListe() {
   const pwahl = '<option value="">Alle Personen</option><option value="-">Hausmeister</option>' + wem.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
   if (!admin || !wem.length || (person && person !== '-' && !wem.some(x => x[0] === person))) person = '';
   if (pw.dataset.stand !== pwahl) { pw.innerHTML = pwahl; pw.dataset.stand = pwahl; }
-  pw.hidden = !admin || !wem.length; pw.value = person;
+  pw.hidden = !admin || !wem.length || (filter === 'meine' && !nurUngelesen); pw.value = person; // „Für mich“ ist schon auf eine Person beschränkt
   // Zahlen an den Filtern: was heute ansteht, was bei mir liegt, was insgesamt offen ist (jeweils im gewählten Bereich)
-  const basis = offen.filter(a => (!bereich || a.bereich === bereich) && (!person || (a.fuer || '-') === person)), eigene = basis.filter(zustaendig);
+  const imBereich = offen.filter(a => !bereich || a.bereich === bereich), basis = imBereich.filter(a => !person || (a.fuer || '-') === person), eigene = imBereich.filter(zustaendig);
   const zahl = { offen: basis.length, meine: eigene.length, von: basis.filter(a => a.erstelltVon === stand.ich.id).length, tag: (admin ? basis : eigene).filter(a => (a.faellig && a.faellig <= h) || a.dringend || a.zustand === 'arbeit' || a.zustand === 'extern').length };
   document.querySelectorAll('[data-filter]').forEach(k => {
     const f = k.dataset.filter, inhalt = FILTER[f] + (zahl[f] ? `<span class="zahl">${zahl[f]}</span>` : '');
     if (k.dataset.stand !== inhalt) { k.innerHTML = inhalt; k.dataset.stand = inhalt; }
     k.setAttribute('aria-pressed', !nurUngelesen && f === filter);
   });
+  ordneFilter();
 
   zeigePushHinweis(); zeigeFingerHinweis();
   const mitNeuen = stand.aufgaben.filter(a => neueFragen(a)), u = $('#ungelesen');
@@ -793,10 +802,10 @@ function zeichneListe() {
   const q = $('#suche').value.trim().toLowerCase();
   // „Von mir“: was ich selbst gemeldet habe, auch das vor Kurzem Erledigte, damit zu sehen ist, was daraus wurde
   let l = nurUngelesen ? mitNeuen : filter === 'alle' ? alleAufgaben() : filter === 'von' ? stand.aufgaben.filter(a => a.erstelltVon === stand.ich.id) : offen;
-  // „Meine“ zeigt, wofür ich zuständig bin. „Heute“ ist der eigene Tagesplan; nur Administratoren sehen dort den Tag aller.
+  // „Für mich“ zeigt, wofür ich zuständig bin. „Heute“ ist der eigene Tagesplan; nur Administratoren sehen dort den Tag aller.
   if (!nurUngelesen && (filter === 'meine' || (filter === 'tag' && !admin))) l = l.filter(zustaendig);
   if (bereich) l = l.filter(a => a.bereich === bereich);
-  if (person) l = l.filter(a => (a.fuer || '-') === person);
+  if (person && (nurUngelesen || filter !== 'meine')) l = l.filter(a => (a.fuer || '-') === person);
   if (q) l = l.filter(a => [a.titel, a.ort, a.beschreibung, a.bereich, a.fahrt?.gast, a.fahrt?.von, a.fahrt?.nach, wer(a.erstelltVon), a.erledigtVon && wer(a.erledigtVon), fuerName(a)].join(' ').toLowerCase().includes(q));
   const o = l.filter(a => a.status === 'offen');
   o.sort((a, b) => rang(a) < rang(b) ? -1 : rang(a) > rang(b) ? 1 : b.dringend - a.dringend || (a.erstelltAm < b.erstelltAm ? -1 : 1));
@@ -822,10 +831,10 @@ function zeichneListe() {
   }
   gruppen = gruppen.filter(g => g[1].length);
   const warten = meine();
-  const leer = q ? 'Keine Aufgabe passt zur Suche.' : filter === 'tag' ? 'Für heute steht nichts an.' : filter === 'meine' ? 'Dir ist gerade nichts zugewiesen.' : filter === 'von' ? 'Du hast noch nichts gemeldet.' : filter === 'offen' ? 'Keine offenen Aufgaben.' : 'Noch keine Aufgaben. Trag die erste ein.';
+  const leer = q ? 'Keine Aufgabe passt zur Suche.' : bereich || (person && filter !== 'meine') ? 'Keine Aufgabe passt zur Auswahl.' : filter === 'tag' ? 'Für heute steht nichts an.' : filter === 'meine' ? 'Dir ist gerade nichts zugewiesen.' : filter === 'von' ? 'Du hast noch nichts gemeldet.' : filter === 'offen' ? 'Keine offenen Aufgaben.' : 'Noch keine Aufgaben. Trag die erste ein.';
   $('#liste').innerHTML =
     (warten.length ? `<h2 class="gruppe"><span>Wartet auf Übertragung</span><span>${warten.length}</span></h2><ul>${warten.map(x => `<li class="zeile"><span class="wartet"><strong>${x.art === 'erledigt' ? 'Erledigt: ' : x.art === 'zustand' ? 'Status: ' : ''}${esc(x.titel)}</strong><span class="klein">Wird gesendet, sobald wieder Netz da ist.</span></span><button type="button" class="zweit fragen" data-verwerfen="${esc(x.id)}">Verwerfen</button></li>`).join('')}</ul>` : '') +
-    (gruppen.map(([t, x, k]) => `<h2 class="gruppe ${k || ''}"><span>${t}</span><span>${x.length}</span></h2><ul>${x.map(zeile).join('')}</ul>`).join('') || (warten.length ? '' : `<p class="leer">${!q && filter !== 'alle' && filter !== 'von' ? FERTIGBILD : ''}${leer}</p>`)) +
+    (gruppen.map(([t, x, k]) => `<h2 class="gruppe ${k || ''}"><span>${t}</span><span>${x.length}</span></h2><ul>${x.map(zeile).join('')}</ul>`).join('') || (warten.length ? '' : `<p class="leer">${!q && !bereich && (!person || filter === 'meine') && filter !== 'alle' && filter !== 'von' ? FERTIGBILD : ''}${leer}</p>`)) +
     (filter === 'alle' && !nurUngelesen && !q && archivWeiter ? '<button type="button" class="zweit" data-archiv>Ältere Aufgaben aus dem Archiv laden</button>' : '');
   ladeVorschauen();
 }

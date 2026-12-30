@@ -236,7 +236,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:20p
 html:not(.schmal) .nurklein{display:none}
 .schmal h1{font-size:25px}.schmal #lage{font-size:14px;line-height:1.3}.schmal .spruch{font-size:24px}.schmal .unterzeile{gap:10px}.schmal .leise{display:block;line-height:26px}
 .schmal #arbeit{display:block;overflow-y:auto}.schmal #links{border:0;overflow:visible;padding:14px 14px 110px}
-.schmal #werkzeug .wahl{flex:1 1 100%}.schmal #werkzeug .wahl button{flex:1 1 auto;padding:6px 8px;font-size:15px;gap:5px}
+.schmal #werkzeug .wahl{flex:1 1 100%}#werkzeug .wahl.zweireihig{display:grid;grid-template-columns:repeat(6,1fr);flex:1 1 100%}#werkzeug .fuenf button{min-width:max-content}#werkzeug .zweireihig button{grid-column:span 2;min-width:0}#werkzeug .zweireihig button:nth-last-child(-n+2){grid-column:span 3}.schmal #werkzeug .wahl button{flex:1 1 auto;padding:6px 8px;font-size:15px;gap:5px}
 @media(max-width:359px){.schmal #werkzeug .wahl button{padding:6px 3px;font-size:14px;gap:3px}.schmal .wahl .zahl{padding:0 4px;min-width:17px}}
 .schmal #blatt{position:fixed;inset:0;z-index:5;padding:0 18px calc(36px + env(safe-area-inset-bottom,0px));display:none}
 /* Der Weg zurück bleibt oben stehen, auch auf langen Seiten */
