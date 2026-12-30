@@ -63,11 +63,12 @@ form{display:grid;gap:18px}label,.feld{display:grid;gap:6px;font-weight:600}labe
 .reihe{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 .linkknopf{background:none;min-height:44px;padding:0;color:var(--link);text-decoration:underline;font-weight:400;font-size:14px}
 /* Auswahl aus wenigen Möglichkeiten: Filter der Liste, Status, Rundgang, Darstellung */
-.wahl{display:flex;background:var(--flaeche);border-radius:10px;padding:3px;gap:2px}
-.wahl button{background:none;min-height:38px;padding:6px 14px;border-radius:8px;white-space:nowrap}
-.wahl button[aria-pressed=true]{background:var(--blau);color:#fff}
+/* Auswahl: Jeder Knopf hat eine eigene Fläche mit Rahmen, der gewählte ist blau */
+.wahl{display:flex;gap:6px}
+.wahl button{background:var(--bg);box-shadow:inset 0 0 0 1px var(--rand),0 1px 2px #14203024;min-height:42px;padding:6px 14px;border-radius:10px;white-space:nowrap}
+.wahl button[aria-pressed=true]{background:var(--blau);color:#fff;box-shadow:0 1px 2px #14203040}
 @media(hover:hover){.wahl button:not([aria-pressed=true]):hover{background:var(--flaeche2)}}
-.wahl .zahl{font-size:12px;font-weight:700;line-height:1.5;min-width:20px;padding:0 6px;border-radius:10px;background:var(--bg);color:var(--matt)}
+.wahl .zahl{font-size:12px;font-weight:700;line-height:1.5;min-width:20px;padding:0 6px;border-radius:10px;background:var(--flaeche2);color:var(--ink)}
 .wahl [aria-pressed=true] .zahl{background:#ffffff33;color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:40px;padding:6px 12px;font-weight:500;font-size:15px}
 .kasten{background:var(--flaeche);border-radius:12px;padding:16px}
@@ -192,7 +193,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:20p
 .status{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:16px}.status .wahl{flex-wrap:wrap}
 .verlauf li{padding:10px 14px;border-radius:14px 14px 14px 4px;background:var(--flaeche);margin:0 36px 8px 0}.verlauf li.ich{margin:0 0 8px 36px;background:var(--eigen);border-radius:14px 14px 4px 14px}.verlauf li>.klein{white-space:nowrap}.fragefuss{display:flex;flex-wrap:wrap;align-items:center;column-gap:20px;margin-bottom:-6px}.fragefuss .klein{flex:1 1 100%;margin:4px 0}.linkknopf.rot{color:var(--rot)}
 .punkte{margin:12px 0;padding-left:22px;display:grid;gap:14px}.punkte li>span:first-child{display:block;margin-bottom:6px}.punkte input{margin-top:8px}
-.punkte .wahl{display:inline-flex;background:var(--bg)}.punkte .wahl button[data-ok="0"][aria-pressed=true]{background:#b32d0e}
+.punkte .wahl{display:inline-flex}.punkte .wahl button[data-ok="0"][aria-pressed=true]{background:#b32d0e}
 .gut{color:var(--ok)}.schlecht{color:var(--rot)}.punkte.fertig strong{margin-right:8px}
 .teile{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}.teile li{display:flex;gap:10px;align-items:flex-start;padding:4px 0}.teile .zeichen{flex:0 0 22px;height:22px;color:var(--ok)}.teile .zeichen svg{width:22px;height:22px}.teile li:not(.ok) .zeichen{width:20px;height:20px;flex-basis:20px;margin:1px;border:2px solid var(--rand);border-radius:5px}
 .teile .durch{text-decoration:line-through;color:var(--matt)}.teile label.schalter{margin:0;font-weight:400}
@@ -257,7 +258,7 @@ html:not(.schmal) .nurklein{display:none}
 .schmal body:has(#arbeit:not([hidden])) #arbeit{padding-top:var(--dach,120px);scroll-padding:var(--dach,120px) 0 90px}
 .schmal.ohnekopf body:has(#arbeit:not([hidden])) #dach{transform:translateY(calc(env(safe-area-inset-top,0px) - var(--kopf,0px)))}
 .schmal.ohnekopf body:has(#arbeit:not([hidden]))::before{content:"";position:absolute;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#1c4f9c;z-index:4}
-.schmal #werkzeug .wahl{flex:1 1 100%}#werkzeug .wahl.zweireihig{display:grid;grid-template-columns:repeat(6,1fr);flex:1 1 100%}#werkzeug .wahl.zweimalzwei{display:grid;grid-template-columns:1fr 1fr;flex:1 1 100%}#werkzeug :is(.fuenf,.vier) button{min-width:max-content}.eng #links{padding-left:14px;padding-right:14px}.eng #blatt{padding-left:20px;padding-right:20px}.eng .paar .ic{display:none}#werkzeug .zweireihig button{grid-column:span 2;min-width:0}#werkzeug .zweireihig button:nth-last-child(-n+2){grid-column:span 3}.schmal #werkzeug .wahl button{flex:1 1 auto;padding:6px 8px;font-size:15px;gap:5px}
+.schmal #werkzeug .wahl{flex:1 1 100%}#werkzeug .wahl.zweireihig{display:grid;grid-template-columns:repeat(6,1fr);flex:1 1 100%}#werkzeug .wahl.zweimalzwei{display:grid;grid-template-columns:1fr 1fr;flex:1 1 100%}#werkzeug :is(.fuenf,.vier) button{min-width:max-content}.eng #links{padding-left:14px;padding-right:14px}.eng #blatt{padding-left:20px;padding-right:20px}.eng .paar .ic{display:none}#werkzeug .zweireihig button{grid-column:span 2;min-width:0;padding:6px 4px;gap:6px;font-size:15px}#werkzeug .zweireihig button:nth-last-child(-n+2){grid-column:span 3}.schmal #werkzeug .wahl button{flex:1 1 auto;padding:6px 8px;font-size:15px;gap:5px}
 @media(max-width:359px){.schmal #werkzeug .wahl button{padding:6px 3px;font-size:14px;gap:3px}.schmal .wahl .zahl{padding:0 4px;min-width:17px}}
 .schmal #blatt{position:fixed;inset:0;z-index:5;padding:0 18px calc(36px + env(safe-area-inset-bottom,0px));display:none}
 /* Der Weg zurück bleibt oben stehen, auch auf langen Seiten */
