@@ -771,7 +771,7 @@ function zeichne() {
 /* Wer Aufgaben erledigt, hat fünf Knöpfe. Passen sie nicht nebeneinander, stehen drei oben und zwei darunter. */
 function ordneFilter() {
   // Am Touch-Display mit zwei Spalten steht „Aufgabe eintragen“ gleich unter den Filterknöpfen, sonst unter der Suche
-  const n = $('#neuknopf'), platz = document.documentElement.classList.contains('teil') ? $('#fest') : $('#werkzeug');
+  const n = $('#neuknopf'), platz = document.documentElement.classList.contains('tafel') ? $('#fest') : $('#werkzeug');
   if (n.parentNode !== platz) platz.append(n);
   const w = $('#werkzeug .wahl'), fuenf = !$('[data-filter=meine]').hidden;
   w.classList.remove('zweireihig'); w.classList.toggle('fuenf', fuenf);
@@ -782,6 +782,25 @@ function ordneFilter() {
 }
 let filterBreite = 0;
 new ResizeObserver(([e]) => { const b = Math.round(e.contentRect.width); if (b !== filterBreite) { filterBreite = b; ordneFilter(); } }).observe($('#links'));
+// Handy: Beim Rollen nach unten fährt der blaue Kopf hinaus, ein kurzes Wischen nach oben holt ihn überall in der Liste zurück
+{
+  const html = document.documentElement, rolle = $('#arbeit'), dach = $('#dach'), k = $('#kopf');
+  let hoch = 0, alt = 0, wende = 0;
+  const zeigeKopf = () => { html.classList.remove('ohnekopf'); wende = alt; };
+  new ResizeObserver(() => { hoch = k.offsetHeight; html.style.setProperty('--dach', dach.offsetHeight + 'px'); html.style.setProperty('--kopf', hoch + 'px'); }).observe(dach);
+  rolle.addEventListener('scroll', () => {
+    const y = Math.max(0, Math.min(rolle.scrollTop, rolle.scrollHeight - rolle.clientHeight)); // ohne das Nachfedern an den Enden (iPhone)
+    const weg = html.classList.contains('ohnekopf');
+    // „wende“ ist die Stelle, an der die Richtung zuletzt wechselte
+    if (weg ? y > alt : y < alt) wende = y;
+    alt = y;
+    if (!html.classList.contains('schmal') || y <= hoch) { if (weg) zeigeKopf(); }
+    else if (!weg && y - wende > 16) { html.classList.add('ohnekopf'); wende = y; }
+    else if (weg && wende - y > 24) zeigeKopf();
+  }, { passive: true });
+  k.addEventListener('focusin', zeigeKopf);
+  addEventListener('resize', () => { if (!html.classList.contains('schmal')) zeigeKopf(); });
+}
 function zeichneListe() {
   const h = heute(), offen = stand.aufgaben.filter(a => a.status === 'offen');
   setzeUnterzeile();

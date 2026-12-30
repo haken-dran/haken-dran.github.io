@@ -34,7 +34,7 @@
     // Zwei Spalten am Touch-Display: nur Filterknöpfe und „Aufgabe eintragen“ bleiben stehen, der Rest rollt mit der Liste.
     // Ein normales Handy im Querformat ist auch dafür zu niedrig.
     var teil = m.finger && m.breite / f > GRENZE;
-    html.classList.toggle('teil', teil); html.classList.toggle('teilfest', teil && m.hoehe / f >= 500);
+    html.classList.toggle('tafel', teil); html.classList.toggle('tafelfest', teil && m.hoehe / f >= 500);
     m.aktiv = f !== 1; m.abgeschaltet = m.faktor !== 1 && !m.aktiv;
     return m;
   }
