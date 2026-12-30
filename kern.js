@@ -21,7 +21,6 @@ var MAX_TEILE = 30;
 var MAX_SCHNELL = 12;
 var JPEG = /^\/9j\/[A-Za-z0-9+\/]+=*$/;
 var UHRZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
-var OHNE_REV = { pushAn: 1, pushAus: 1 };
 
 function Abbruch(text, code) { this.text = text; this.code = code || 'FEHLER'; }
 function pruefe(ok, text, code) { if (!ok) throw new Abbruch(text, code); }
@@ -113,7 +112,7 @@ function jpegs_(liste, max) {
 }
 /* Einstellungen des Hauses. Was eine ältere Fassung noch nicht gespeichert hat, kommt aus STANDARD. */
 function einstellungen_(db) {
-  var e = db.alle('Einstellungen')[0] || {}, o = { id: 'haus' };
+  var e = db.alle('Einstellungen').filter(function (x) { return x.id !== 'weg'; })[0] || {}, o = { id: 'haus' }; // „weg“ ist die Liste gelöschter Aufgaben
   Object.keys(STANDARD).forEach(function (k) { o[k] = e[k] === undefined ? STANDARD[k] : e[k]; });
   if (o.appName === 'Hausmeister') o.appName = STANDARD.appName; // so hieß die App bis Beta 23
   return o;
@@ -157,23 +156,92 @@ function teilText_(a, grund) {
   return !offen.length ? '' : '\n\nNicht alles erledigt, offen geblieben (' + offen.length + ' von ' + a.teile.length + '):\n' + offen.map(function (x) { return '- ' + x.t; }).join('\n') + (grund ? '\nHinweis: ' + grund : '');
 }
 
-function stand_(db, ich) {
+/* ---------- Abgleich: nur übertragen, was sich geändert hat ----------
+   Jede Aufgabe und jede Rückfrage merkt sich in „rev“, mit welchem Stand sie zuletzt geschrieben wurde. Nennt ein Gerät seinen Stand
+   (req.ab), bekommt es nur, was seither geschrieben oder gelöscht wurde, statt jedes Mal alles. Eine Prüfsumme über alles, was es
+   sehen darf, zeigt dem Gerät, ob es danach vollständig ist. Stimmt sie nicht, holt es einmal den ganzen Stand. Das fängt auch ab,
+   was sich ohne Schreiben ändert: eine Vertretung beginnt, eine Rolle wechselt, die Tabelle wurde von Hand zurückgespielt. */
+function mitRev_(db) {
+  if (db.mitRev) return db;
+  var o = Object.create(db), neu = null, weg = [], still = false;
+  function naechste() { if (neu === null) neu = db.rev() + 1; return neu; }
+  o.mitRev = true;
+  o.sperre = function (fn) { return db.sperre(function () { neu = null; try { return fn(); } finally { neu = null; } }); }; // der Stand zählt erst unter der Sperre
+  o.setze = function (tab, x) { if (!still && (tab === 'Aufgaben' || tab === 'Rueckfragen')) x.rev = naechste(); return db.setze(tab, x); };
+  // Vermerke, die nur der Server braucht (schon gemahnt, schon gemeldet), ändern für die Geräte nichts
+  o.setzeStill = function (tab, x) { still = true; try { return o.setze(tab, x); } finally { still = false; } };
+  o.loesche = function (tab, id) { if (tab === 'Aufgaben') weg.push(id); return db.loesche(tab, id); };
+  o.loescheViele = function (tab, ids) { if (tab === 'Aufgaben') Object.keys(ids).forEach(function (id) { weg.push(id); }); return db.loescheViele(tab, ids); };
+  o.revPlus = function () {
+    merkeGeloeschte_(db, weg, naechste()); weg = [];
+    db.revPlus(); neu = null;
+  };
+  return o;
+}
+/* Gelöschte Aufgaben: die letzten 300 mit dem Stand, bei dem sie gelöscht wurden. „seit“ sagt, ab welchem Stand die Liste vollständig ist
+   und jede Änderung ihren Stempel trägt: Die Liste entsteht mit der ersten Änderung durch diese Fassung des Servers. Wer einen älteren
+   Stand nennt, bekommt alles; frühere Fassungen haben weder gestempelt noch Buch geführt. */
+var MAX_WEG = 300;
+function geloeschte_(db) { return db.alle('Einstellungen').filter(function (x) { return x.id === 'weg'; })[0] || null; }
+function merkeGeloeschte_(db, ids, rev) {
+  var g = geloeschte_(db);
+  if (g && !ids.length) return;
+  g = g || { id: 'weg', seit: rev - 1, liste: [] };
+  ids.forEach(function (id) { g.liste.push([rev, id]); });
+  if (g.liste.length > MAX_WEG) { var zuviel = g.liste.splice(0, g.liste.length - MAX_WEG); g.seit = zuviel[zuviel.length - 1][0]; }
+  db.setze('Einstellungen', g);
+}
+/* Prüfsumme über Kennung und Stand aller Aufgaben und Rückfragen, unabhängig von der Reihenfolge. Server und Gerät rechnen gleich. */
+function pruefsumme(aufgaben, fragen) {
+  function h(s) { var x = 2166136261; for (var i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; }
+  var summe = 0;
+  aufgaben.forEach(function (a) { summe = (summe + h(a.id + ':' + (a.rev || 0))) >>> 0; });
+  fragen.forEach(function (n) { summe = (summe + h(n.id + '/' + (n.rev || 0))) >>> 0; });
+  return aufgaben.length + '.' + fragen.length + '.' + summe.toString(36);
+}
+/* Führt einen Teil-Stand mit dem zusammen, was das Gerät schon hat. Ergebnis: der neue Stand, oder null, wenn er nicht dazu passt
+   (dann holt das Gerät einmal alles). Läuft auf dem Gerät und steht hier, damit beide Seiten nach denselben Regeln rechnen. */
+function fuegeZusammen(alt, neu) {
+  if (!alt || !neu.teil || neu.ab > alt.rev || neu.rev < alt.rev || (neu.ich && neu.ich.id !== alt.ich.id)) return null;
+  var weg = {}, frisch = {}, drin = {}, da = {}, fragen = {};
+  neu.weg.forEach(function (id) { weg[id] = 1; });
+  neu.aufgaben.forEach(function (a) { frisch[a.id] = a; });
+  // Erledigtes, das älter ist als die Grenze des Servers, liegt jetzt im Archiv. Was noch auf die Übertragung wartet, bleibt.
+  var aufgaben = alt.aufgaben.filter(function (a) { return !weg[a.id] && (frisch[a.id] || a.status === 'offen' || a.vorgemerkt || a.erledigtAm >= neu.grenze); })
+    .map(function (a) { if (!frisch[a.id]) return a; drin[a.id] = 1; return frisch[a.id]; });
+  neu.aufgaben.forEach(function (a) { if (!drin[a.id]) aufgaben.push(a); });
+  aufgaben.forEach(function (a) { da[a.id] = 1; });
+  neu.nachrichten.forEach(function (n) { fragen[n.id] = 1; });
+  var nachrichten = alt.nachrichten.filter(function (n) { return da[n.aufgabe] && !frisch[n.aufgabe] && !fragen[n.id]; }).concat(neu.nachrichten);
+  if (pruefsumme(aufgaben, nachrichten) !== neu.pruef) return null;
+  var s = {};
+  Object.keys(alt).forEach(function (k) { s[k] = alt[k]; });
+  Object.keys(neu).forEach(function (k) { if (['teil', 'ab', 'weg', 'pruef', 'grenze'].indexOf(k) < 0) s[k] = neu[k]; });
+  s.aufgaben = aufgaben; s.nachrichten = nachrichten;
+  return s;
+}
+function kurzHash_(s) {
+  var a = 2166136261, b = 5381;
+  for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+/* Der Stand für ein Gerät. Mit req.ab nur das seither Geänderte (teil: true), sonst alles. Benutzer, Orte, Anlagen und Einstellungen
+   sind klein und kommen im Ganzen, aber nur, wenn das Gerät sie noch nicht in dieser Fassung hat (req.kh). */
+function stand_(db, ich, req) {
   if (!ich.vertritt) mitVertretung_(db, ich);
   var rev = db.rev(); // zuerst lesen, damit nie neuere Daten als "alt" gelten
-  var grenze = new Date(Date.parse(db.jetzt()) - ARCHIV_TAGE * 864e5).toISOString(), da = {};
+  var grenze = new Date(Date.parse(db.jetzt()) - ARCHIV_TAGE * 864e5).toISOString(), da = {}, alle = db.alle('Aufgaben');
   // Ältere erledigte Aufgaben liegen im Archiv und werden nur auf Wunsch geladen
-  var aufgaben = db.alle('Aufgaben').filter(function (a) { return (a.status === 'offen' || a.erledigtAm >= grenze) && sieht_(a, ich); });
-  aufgaben.forEach(function (a) { da[a.id] = 1; });
-  return {
-    rev: rev,
+  var aufgaben = alle.filter(function (a) { return (a.status === 'offen' || a.erledigtAm >= grenze) && sieht_(a, ich); });
+  aufgaben.forEach(function (a) { da[a.id] = 1; delete a.gemahnt; delete a.spaetGemeldet; }); // Vermerke des Servers bleiben hier
+  var nachrichten = db.alle('Rueckfragen').filter(function (n) { return da[n.aufgabe]; });
+  var klein = {
     ich: { id: ich.id, name: ich.name, rolle: ich.rolle, email: ich.email || '', ausfuehrend: fuehrtAus_(ich), ohneMail: ich.ohneMail || [], ohnePush: ich.ohnePush || [], pushWunsch: !!ich.pushWunsch, fingerWunsch: !!ich.fingerWunsch },
     benutzer: db.alle('Benutzer').map(function (b) {
       var o = { id: b.id, name: b.name, rolle: b.rolle, aktiv: b.aktiv, geloescht: !!b.geloescht, ausfuehrend: fuehrtAus_(b), abwVon: b.abwVon || '', abwBis: b.abwBis || '', vertretung: b.vertretung || '' };
       if (ich.rolle === 'admin') { o.email = b.email || ''; o.ohneMail = b.ohneMail || []; o.ohnePush = b.ohnePush || []; o.fingerWunsch = !!b.fingerWunsch; } // sieht nur der Administrator
       return o;
     }),
-    aufgaben: aufgaben,
-    nachrichten: db.alle('Rueckfragen').filter(function (n) { return da[n.aufgabe]; }),
     orte: db.alle('Orte'),
     // Mitarbeiter sehen von einer Anlage nur, was sie für eine Störungsmeldung brauchen
     anlagen: intern_(ich) ? db.alle('Anlagen') : db.alle('Anlagen').map(function (x) { return { id: x.id, name: x.name, ort: x.ort }; }),
@@ -181,6 +249,21 @@ function stand_(db, ich) {
     sicherung: ich.rolle === 'admin' && db.sicherung ? db.sicherung() : '',
     pushKey: db.pushKey()
   };
+  var s = { rev: rev, kh: kurzHash_(JSON.stringify(klein)) };
+  var ab = req && typeof req.ab === 'number' && req.ab >= 0 && req.ab <= rev ? req.ab : -1, g = ab < 0 ? null : geloeschte_(db);
+  if (ab >= 0 && g && ab >= g.seit) {
+    var neu = {}, weg = (g ? g.liste : []).filter(function (x) { return x[0] > ab; }).map(function (x) { return x[1]; });
+    // Geändert und sichtbar: mitschicken. Geändert und nicht (mehr) sichtbar: Das Gerät soll es vergessen.
+    alle.forEach(function (a) { if ((a.rev || 0) > ab) { if (da[a.id]) neu[a.id] = 1; else weg.push(a.id); } });
+    s.teil = true; s.ab = ab; s.grenze = grenze; s.pruef = pruefsumme(aufgaben, nachrichten);
+    s.aufgaben = aufgaben.filter(function (a) { return neu[a.id]; });
+    // Zu einer geänderten Aufgabe kommen alle ihre Rückfragen (sie kann gerade erst sichtbar geworden sein), sonst nur die neuen
+    s.nachrichten = nachrichten.filter(function (n) { return neu[n.aufgabe] || (n.rev || 0) > ab; });
+    s.weg = weg.filter(function (id) { return !da[id]; });
+    if (req.kh === s.kh) return s;
+  } else { s.aufgaben = aufgaben; s.nachrichten = nachrichten; }
+  Object.keys(klein).forEach(function (k) { s[k] = klein[k]; });
+  return s;
 }
 
 function pinOk_(pin) {
@@ -851,6 +934,7 @@ function bericht_(db, monat) {
 
 /* Läuft einmal täglich: meldet den Administratoren, was liegen bleibt, und dem Hausmeister, was heute ansteht */
 function taeglich_(db) {
+  db = mitRev_(db);
   var es = einstellungen_(db), heute = db.heute(), text = '';
   function d(s) { return s.split('-').reverse().join('.'); }
   try { fahrtenAufraeumen_(db, es, heute); } catch (f) { if (typeof console !== 'undefined') console.error(f && f.stack || f); }
@@ -929,13 +1013,14 @@ function terminSpaet(a, heute, uhr) {
 }
 /* Einmal je Termin eine Push-Nachricht an die Zuständigen und an die Person, die ihn eingetragen hat. Älteres als gestern bleibt außen vor. */
 function termineSpaet_(db) {
+  db = mitRev_(db);
   var heute = db.heute(), uhr = db.uhr(), grenze = terminNr(heute, 'tage', 1, -1);
   function dran(a) { return a.faellig >= grenze && terminSpaet(a, heute, uhr) && a.spaetGemeldet !== a.faellig + ' ' + a.uhrzeit; }
   if (einstellungen_(db).erinnern === false || !db.alle('Aufgaben').some(dran)) return 0;
   return db.sperre(function () {
     var ids = [], n = 0;
     db.alle('Aufgaben').filter(dran).forEach(function (a) {
-      a.spaetGemeldet = a.faellig + ' ' + a.uhrzeit; db.setze('Aufgaben', a); n++;
+      a.spaetGemeldet = a.faellig + ' ' + a.uhrzeit; db.setzeStill('Aufgaben', a); n++;
       zustaendige_(db, a).concat([a.erstelltVon]).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
     });
     ids = db.alle('Benutzer').filter(function (b) { return b.aktiv && ids.indexOf(b.id) >= 0 && will_(b, 'fristen', 'ohnePush'); }).map(function (b) { return b.id; });
@@ -946,6 +1031,7 @@ function termineSpaet_(db) {
   });
 }
 function mahnen_(db, es, heute, d) {
+  db = mitRev_(db);
   if (es.erinnern === false) return 0;
   return db.sperre(function () {
     var grenze = terminNr(heute, 'tage', 1, -7), namen = {}, je = {}, n = 0;
@@ -953,7 +1039,7 @@ function mahnen_(db, es, heute, d) {
     db.alle('Aufgaben').forEach(function (a) {
       if (a.status !== 'offen' || !a.faellig || a.faellig >= heute || a.faellig < grenze || a.gemahnt === a.faellig) return;
       a.gemahnt = a.faellig;
-      db.setze('Aufgaben', a);
+      db.setzeStill('Aufgaben', a);
       if (zustaendige_(db, a).indexOf(a.erstelltVon) >= 0) return; // wer selbst zuständig ist, sieht es in seiner Morgenübersicht
       (je[a.erstelltVon] = je[a.erstelltVon] || []).push(a); n++;
     });
@@ -970,6 +1056,7 @@ function mahnen_(db, es, heute, d) {
 /* Datensparsamkeit: Ist es eingestellt, verschwinden Fahrgast, Adressen, Telefon und Texte eines Fahrdienstes einige Zeit nach der Erledigung.
    Dass die Fahrt stattfand, wann und wer sie gefahren hat, bleibt stehen. */
 function fahrtenAufraeumen_(db, es, heute) {
+  db = mitRev_(db);
   var tage = Number(es.fahrtLoeschen) || 0;
   if (!tage) return 0;
   return db.sperre(function () {
@@ -990,6 +1077,7 @@ function fahrtenAufraeumen_(db, es, heute) {
 
 function verarbeite(req, db) {
   try {
+    db = mitRev_(db);
     var a = req.aktion;
     if (a === 'anmelden') return db.sperre(function () { var r = anmelden_(req, db); r.ok = true; return r; });
     if (a === 'pinVergessen') return db.sperre(function () { pinVergessen_(req, db); return { ok: true }; });
@@ -1053,19 +1141,28 @@ function verarbeite(req, db) {
       setzePin_(db, b, pinOk_(req.neu)); b.pinNeu = false; b.resetHash = ''; b.resetBis = '';
       db.setze('Benutzer', b);
       sitzungenLoeschen_(db, b.id, sid);
-      return { ok: true, stand: stand_(db, b) };
+      return { ok: true, stand: stand_(db, b, req) };
     });
     /* Aus dem Stand-by zurück: Die Sitzung besteht noch, die PIN wird noch einmal geprüft. Fehlversuche zählen wie bei der Anmeldung. */
     if (a === 'entsperren') return db.sperre(function () {
       var b = wer();
       pruefe(!b.pinNeu, 'Bitte zuerst eine eigene PIN festlegen.', 'PIN_NEU');
-      if (pinVersuch_(db, b, req.pin)) return { ok: true, stand: stand_(db, b) };
+      if (pinVersuch_(db, b, req.pin)) return { ok: true, stand: stand_(db, b, req) };
       if (b.gesperrtBis) { sitzungenLoeschen_(db, b.id); throw new Abbruch('Zu viele Fehlversuche. Du wurdest abgemeldet. Bitte in 15 Minuten erneut versuchen.', 'ANMELDEN'); }
       throw new Abbruch('Die PIN stimmt nicht.', 'PIN');
     });
+    /* Alles, was etwas ändert: Anmeldung und Änderung in einem Zug unter der Sperre (so wird jede Tabelle nur einmal gelesen) */
+    if (Object.prototype.hasOwnProperty.call(AKTIONEN, a)) return db.sperre(function () {
+      var selbst = wer();
+      pruefe(!selbst.pinNeu, 'Bitte zuerst eine eigene PIN festlegen.', 'PIN_NEU');
+      var mehr = AKTIONEN[a](req, db, selbst) || {};
+      if (!mehr.still) db.revPlus();
+      mehr.ok = true; mehr.stand = stand_(db, wer(), req);
+      return mehr;
+    });
     var ich = wer();
     pruefe(!ich.pinNeu, 'Bitte zuerst eine eigene PIN festlegen.', 'PIN_NEU');
-    if (a === 'sync') return req.rev === db.rev() ? { ok: true, gleich: true } : { ok: true, stand: stand_(db, ich) };
+    if (a === 'sync') return req.rev === db.rev() ? { ok: true, gleich: true } : { ok: true, stand: stand_(db, ich, req) };
     if (a === 'foto') {
       pruefe(db.alle('Aufgaben').some(function (x) { return sieht_(x, ich) && alleFotos_(x).indexOf(req.id) >= 0; }), 'Dieses Foto gibt es nicht.');
       return { ok: true, jpeg: db.fotoLesen(req.id) };
@@ -1100,14 +1197,7 @@ function verarbeite(req, db) {
       return { ok: true, aufgaben: db.alle('Aufgaben').filter(function (x) { return drin(x.erstelltAm) || (x.status === 'erledigt' && drin(x.erledigtAm)); })
         .sort(function (x, y) { return x.erstelltAm < y.erstelltAm ? -1 : 1; }).map(function (x) { x.fragen = zahl[x.id] || 0; return x; }) };
     }
-    pruefe(Object.prototype.hasOwnProperty.call(AKTIONEN, a), 'Unbekannte Aktion.');
-    return db.sperre(function () {
-      ich = wer();
-      var mehr = AKTIONEN[a](req, db, ich) || {};
-      if (!mehr.still) db.revPlus();
-      mehr.ok = true; mehr.stand = stand_(db, wer());
-      return mehr;
-    });
+    throw new Abbruch('Unbekannte Aktion.');
   } catch (f) {
     if (f instanceof Abbruch) return { ok: false, fehler: f.text, code: f.code };
     if (typeof console !== 'undefined') console.error(f && f.stack || f);
