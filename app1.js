@@ -312,15 +312,24 @@ function leute(auch) {
 const fuerWahl = wert => `<option value="">Hausmeister</option>` + leute(wert).map(b => `<option value="${esc(b.id)}"${b.id === wert ? ' selected' : ''}>${esc(b.name)}${abwesend(b) ? ' (abwesend)' : ''}</option>`).join('');
 const darfFragen = a => darf(a) && a.erstelltVon !== stand.ich.id;
 const darfSchreiben = a => darf(a) || (a.erstelltVon === stand.ich.id && fragenZu(a.id).length > 0);
+const zuletzt = n => n.geaendert || n.am; // eine geänderte Nachricht ist wieder neu
 function neueFragen(a) {
   const ich = stand.ich, g = lager.hole('gelesen-' + ich.id, {}), alle = fragenZu(a.id);
   if (!zustaendig(a) && a.erstelltVon !== ich.id && !alle.some(n => n.von === ich.id)) return 0;
-  return alle.filter(n => n.von !== ich.id && n.am > (g[a.id] || g.ab || '')).length;
+  return alle.filter(n => n.von !== ich.id && zuletzt(n) > (g[a.id] || g.ab || '')).length;
 }
 function alsGelesen(id) {
-  const letzte = fragenZu(id).at(-1), k = 'gelesen-' + stand.ich.id, g = lager.hole(k, {});
-  if (letzte && g[id] !== letzte.am) { g[id] = letzte.am; lager.setze(k, g); }
+  const l = fragenZu(id), bis = l.map(zuletzt).sort().at(-1), k = 'gelesen-' + stand.ich.id, g = lager.hole(k, {});
+  if (bis && g[id] !== bis) { g[id] = bis; lager.setze(k, g); }
+  // Dem Server melden, was an mich ging: Damit weiß der Absender, dass er es nicht mehr ändern kann
+  const ich = stand.ich.id, ids = {};
+  for (const n of l) if (n.an?.includes(ich) && !n.gelesen?.[ich] && !gelesenLaeuft[n.id + n.rev]) ids[n.id] = n.rev || 0;
+  const neu = Object.keys(ids); if (!neu.length || !finde(id)) return;
+  neu.forEach(x => gelesenLaeuft[x + ids[x]] = 1);
+  api('fragenGelesen', { aufgabe: id, ids }).catch(() => {}).finally(() => neu.forEach(x => delete gelesenLaeuft[x + ids[x]])); // ohne Netz: beim nächsten Abgleich wieder
 }
+const gelesenLaeuft = {};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && stand && !standby && sicht.startsWith('aufgabe-')) alsGelesen(sicht.slice(8)); });
 function ampel(x) {
   if (!x.naechste) return ['', 'Kein Termin eingetragen'];
   const t = Math.round((Date.parse(x.naechste) - Date.parse(heute())) / 864e5);
@@ -958,6 +967,14 @@ const teilHinweis = (an, teile, grund) => !an ? '' : `<p class="vor" id="a-teilg
 const vonFirma = x => x.ok && x.firma && !istExtern() ? ' <span class="klein">von der Firma</span>' : '';
 /* Teilaufgabe nur zum Ansehen: offen mit leerem, erledigt mit gesetztem Haken */
 const teilZeile = x => `<li class="${x.ok ? 'ok' : ''}"><span class="zeichen" role="img" aria-label="${x.ok ? 'Erledigt' : 'Offen'}">${x.ok ? HAKEN : ''}</span><span><span class="${x.ok ? 'durch' : ''}">${esc(x.t)}</span>${vonFirma(x)}</span></li>`;
+/* Eine Rückfrage oder Antwort. Bei den eigenen steht, ob sie gelesen wurde; bis dahin lassen sie sich ändern und löschen. */
+function frageZeile(n, a) {
+  const ich = stand.ich.id, mein = n.von === ich, offen = mein && frageOffen_(n) && stand.aufgaben.includes(a), m = 'fr' + n.id + '-' + a.id, aendert = offen && merk[m] !== undefined;
+  const kopf = `<strong>${esc(wer(n.von))}</strong> <span class="klein">${esc(stempel(n.am))}${n.geaendert ? ', geändert' : ''}</span>`;
+  if (aendert) return `<li class="ich">${kopf}<form data-frageform="${esc(n.id)}" style="gap:8px;margin-top:6px"><textarea id="fr-${esc(n.id)}" data-m="${esc(m)}" maxlength="1000" aria-label="Nachricht ändern" style="min-height:88px">${esc(merk[m])}</textarea><div class="reihe"><button class="knopf">Speichern</button><button type="button" class="zweit" data-frage="${esc(n.id)}" data-was="ab">Abbrechen</button></div></form></li>`;
+  const lesen = Object.values(n.gelesen || {}).sort()[0];
+  return `<li class="${mein ? 'ich' : ''}">${kopf}<p class="vor">${esc(n.text)}</p>${!mein || !n.an ? '' : `<div class="fragefuss"><span class="klein">${lesen ? 'Gelesen ' + esc(stempel(lesen)) : 'Noch nicht gelesen'}</span>${offen ? `<button type="button" class="linkknopf" data-frage="${esc(n.id)}" data-was="aendern">Bearbeiten</button><button type="button" class="linkknopf rot" data-frage="${esc(n.id)}" data-was="loeschen">Löschen</button>` : ''}</div>`}</li>`;
+}
 function zeigeAufgabe(a, neu) {
   const b = $('#blatt');
   if (!a) { b.innerHTML = zurueck() + '<p class="leer">Diese Aufgabe gibt es nicht mehr.</p>'; letztesBlatt = ''; return; }
@@ -1032,7 +1049,7 @@ function zeigeAufgabe(a, neu) {
     ${tun}
     ${zu && punkte.length ? `<div class="reihe">${druckKnopf()}</div>` : ''}
     ${!fr.length && !darfSchreiben(a) ? '' : `<section class="abschnitt" id="a-fragen"><h3>${fr.length ? 'Rückfragen' : 'Rückfrage zur Aufgabe'}</h3>
-    <ul class="verlauf">${fr.map(n => `<li class="${n.von === ich.id ? 'ich' : ''}"><strong>${esc(wer(n.von))}</strong> <span class="klein">${esc(stempel(n.am))}</span><p class="vor">${esc(n.text)}</p></li>`).join('')}</ul>
+    <ul class="verlauf">${fr.map(n => frageZeile(n, a)).join('')}</ul>
     ${darfSchreiben(a) ? `<form id="frageform" style="gap:10px"><textarea id="fragetext" maxlength="1000" aria-label="Rückfrage oder Antwort" placeholder="${a.erstelltVon === ich.id ? 'Antwort schreiben' : 'Rückfrage an ' + esc(wer(a.erstelltVon))}"></textarea><button class="knopf" style="justify-self:start">${a.erstelltVon === ich.id ? 'Antwort senden' : 'Rückfrage senden'}</button></form>` : ''}</section>`}
     ${firma}${unten ? `<div class="fuss2 nichtdrucken">${unten}</div>` : ''}`;
   if (!neu && html === letztesBlatt) return;
@@ -1051,6 +1068,21 @@ function zeigeAufgabe(a, neu) {
       melde('Kein Netz. Der Status ist vorgemerkt und wird gesendet, sobald wieder Verbindung besteht.');
     } finally { delete zustandLaeuft[id]; malen(); }
   };
+  // Eigene, noch ungelesene Nachricht ändern oder löschen
+  const nachher = async (k, fn, text) => mitKnopf(k, async () => {
+    try { await fn(); melde(text); } catch (e) { if (!e.netz) abgleich(); throw e; } // inzwischen gelesen: neuen Stand holen
+  });
+  b.querySelectorAll('[data-frage]').forEach(k => k.onclick = async () => {
+    const nid = k.dataset.frage, was = k.dataset.was, m = 'fr' + nid + '-' + id;
+    if (was === 'loeschen') { if (await frage('Diese Nachricht löschen?', 'Löschen')) nachher(k, () => api('rueckfrageLoeschen', { id: nid }), 'Nachricht gelöscht.'); return; }
+    if (was === 'aendern') merk[m] = fr.find(n => n.id === nid)?.text || ''; else delete merk[m];
+    malen(); if (was === 'aendern') { const f = $('#fr-' + nid); f?.focus(); f?.setSelectionRange(f.value.length, f.value.length); }
+  });
+  b.querySelectorAll('[data-frageform]').forEach(f => f.onsubmit = e => {
+    e.preventDefault(); const nid = f.dataset.frageform, m = 'fr' + nid + '-' + id, text = (merk[m] || '').trim();
+    if (!text) { $('textarea', f).focus(); return; }
+    nachher(e.submitter, async () => { await api('rueckfrageAendern', { id: nid, text }); delete merk[m]; malen(); }, 'Nachricht geändert.');
+  });
   const t = $('#fragetext');
   if (t) {
     t.value = entwuerfe[id]?.text || '';
