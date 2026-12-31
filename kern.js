@@ -970,16 +970,42 @@ function bericht_(db, monat) {
   };
 }
 
-/* Läuft einmal täglich: meldet den Administratoren, was liegen bleibt, und dem Hausmeister, was heute ansteht */
+/* Läuft einmal täglich. Alles, was morgens ansteht, kommt je Person in einer einzigen E-Mail (und höchstens einer Push-Nachricht):
+   Morgenübersicht, überfällige eigene Meldungen und für Administratoren, was liegen bleibt. Wer eine Art abgewählt hat, bekommt den Abschnitt nicht. */
 function taeglich_(db) {
   db = mitRev_(db);
-  var es = einstellungen_(db), heute = db.heute(), text = '';
+  var es = einstellungen_(db), heute = db.heute(), post = {}, text = '';
   function d(s) { return s.split('-').reverse().join('.'); }
-  try { fahrtenAufraeumen_(db, es, heute); } catch (f) { if (typeof console !== 'undefined') console.error(f && f.stack || f); }
-  try { morgens_(db, es, heute, d); } catch (f) { if (typeof console !== 'undefined') console.error(f && f.stack || f); }
-  try { mahnen_(db, es, heute, d); } catch (f) { if (typeof console !== 'undefined') console.error(f && f.stack || f); }
+  function versuche(f) { try { return f(); } catch (g) { if (typeof console !== 'undefined') console.error(g && g.stack || g); return ''; } }
+  versuche(function () { fahrtenAufraeumen_(db, es, heute); });
+  versuche(function () { morgens_(db, es, heute, d, post); });
+  versuche(function () { mahnen_(db, es, heute, d, post); });
   // Beginnt oder endet eine Abwesenheit, ändert sich, wer zuständig ist: Die Geräte sollen den Stand neu holen
   if (db.alle('Benutzer').some(function (b) { return b.abwBis && b.abwBis >= terminNr(heute, 'tage', 1, -1); })) db.revPlus();
+  text = versuche(function () { return liegt_(db, es, heute, d, post); });
+  sendePost_(db, post);
+  return text;
+}
+/* Sammelt einen Abschnitt für die Morgenpost einer Person. „ids“ sind die darin genannten Aufgaben. */
+function lege_(post, b, art, betreff, text, ids) {
+  var p = post[b.id] = post[b.id] || { mail: [], push: false, ids: {} };
+  if (b.email && will_(b, art, 'ohneMail')) { p.mail.push({ betreff: betreff, text: text, ids: ids }); ids.forEach(function (x) { p.ids[x] = 1; }); }
+  if (art !== 'tages' && will_(b, art, 'ohnePush')) p.push = true;
+}
+function sendePost_(db, post) {
+  var push = [];
+  db.alle('Benutzer').forEach(function (b) {
+    var p = post[b.id];
+    if (!p || !b.aktiv) return;
+    var betreff = p.mail.map(function (x) { return x.betreff; }).filter(Boolean).join(', ') || 'Tagesübersicht';
+    var eine = p.mail.length === 1 && p.mail[0].ids.length === 1 ? p.mail[0].ids[0] : '';
+    if (p.mail.length) sende_(db, b.email, appName_(db) + ': ' + betreff, 'Guten Morgen!\n\n' + p.mail.map(function (x) { return x.text; }).join('\n\n\n'), eine);
+    if (p.push) push.push(b.id);
+  });
+  if (push.length) db.push(push);
+}
+/* Für Administratoren: was seit mindestens drei Tagen überfällig ist und welche Wartungen anstehen. Was in derselben E-Mail schon steht, wird nicht wiederholt. */
+function liegt_(db, es, heute, d, post) {
   if (es.tagesmail === false) return '';
   var grenze = terminNr(heute, 'tage', 1, -3), bald = terminNr(heute, 'tage', 1, 14), namen = {};
   db.alle('Benutzer').forEach(function (b) { namen[b.id] = b.name; });
@@ -987,30 +1013,33 @@ function taeglich_(db) {
     .sort(function (x, y) { return x.faellig < y.faellig ? -1 : 1; });
   var wartung = db.alle('Anlagen').filter(function (x) { return x.naechste && x.naechste <= bald; })
     .sort(function (x, y) { return x.naechste < y.naechste ? -1 : 1; });
-  if (!spaet.length && !wartung.length) return '';
-  var teile = [];
-  if (spaet.length) {
-    teile.push('Seit mindestens drei Tagen überfällig (' + spaet.length + '):\n' + spaet.slice(0, 30).map(function (a) {
-      return '- ' + (a.art === 'fahrt' ? 'Fahrdienst' : a.titel + (a.ort ? ' (' + a.ort + ')' : '')) + ', fällig am ' + d(a.faellig) + (a.fuer ? ', zuständig: ' + (namen[a.fuer] || 'unbekannt') : '');
-    }).join('\n'));
+  function fasse(schon) {
+    var l = spaet.filter(function (a) { return !schon[a.id]; }), teile = [];
+    if (l.length) {
+      teile.push((l.length < spaet.length ? 'Außerdem seit' : 'Seit') + ' mindestens drei Tagen überfällig (' + l.length + '):\n' + l.slice(0, 30).map(function (a) {
+        return '- ' + (a.art === 'fahrt' ? 'Fahrdienst' : a.titel + (a.ort ? ' (' + a.ort + ')' : '')) + ', fällig am ' + d(a.faellig) + (a.fuer ? ', zuständig: ' + (namen[a.fuer] || 'unbekannt') : '');
+      }).join('\n') + (l.length > 30 ? '\n- und ' + (l.length - 30) + ' weitere' : ''));
+    }
+    if (wartung.length) {
+      teile.push('Wartungen, die fällig sind oder in den nächsten 14 Tagen anstehen:\n' + wartung.map(function (x) {
+        return '- ' + x.name + ', ' + d(x.naechste) + (x.firma ? ', ' + x.firma : '');
+      }).join('\n'));
+    }
+    return teile.join('\n\n');
   }
-  if (wartung.length) {
-    teile.push('Wartungen, die fällig sind oder in den nächsten 14 Tagen anstehen:\n' + wartung.map(function (x) {
-      return '- ' + x.name + ', ' + d(x.naechste) + (x.firma ? ', ' + x.firma : '');
-    }).join('\n'));
-  }
-  text = teile.join('\n\n');
   db.alle('Benutzer').forEach(function (b) {
-    if (b.aktiv && b.rolle === 'admin' && b.email && will_(b, 'tages', 'ohneMail')) sende_(db, b.email, appName_(db) + ': Tagesübersicht', text, '');
+    if (!b.aktiv || b.rolle !== 'admin') return;
+    var t = fasse((post[b.id] || { ids: {} }).ids);
+    if (t) lege_(post, b, 'tages', '', t, []);
   });
-  return text;
+  return fasse({});
 }
 /* Morgenübersicht für alle, die Aufgaben erledigen: was heute fällig, überfällig oder dringend ist, dazu die Termine der nächsten Tage.
    Jeder bekommt nur, wofür er zuständig ist. Am Wochenende kommt sie nur, wenn an dem Tag ein Termin mit Uhrzeit ansteht. */
-function morgens_(db, es, heute, d) {
+function morgens_(db, es, heute, d, post) {
   var wochentag = new Date(heute + 'T12:00:00Z').getUTCDay();
-  if (es.morgens === false) return '';
-  var alleOffen = db.alle('Aufgaben').filter(function (a) { return a.status === 'offen'; }), texte = [], push = [];
+  if (es.morgens === false) return;
+  var alleOffen = db.alle('Aufgaben').filter(function (a) { return a.status === 'offen'; });
   function rang(a) { return (a.faellig || '9') + ' ' + (a.uhrzeit || '99'); }
   function name(a) { return a.art === 'fahrt' ? 'Fahrdienst' : a.titel + (a.ort ? ' (' + a.ort + ')' : ''); }
   // Vorschau: morgen, freitags und am Wochenende bis einschließlich Montag
@@ -1028,17 +1057,19 @@ function morgens_(db, es, heute, d) {
     var frist = es.erinnern === false ? [] : offen.filter(function (a) { return !a.uhrzeit && !a.wiederholung && !a.dringend && a.faellig > heute && a.faellig <= bis; })
       .sort(function (x, y) { return rang(x) < rang(y) ? -1 : 1; });
     if (!dran.length && !bald.length && !frist.length) return;
-    var text = 'Guten Morgen,\n\n' + (!dran.length ? 'für heute steht nichts an.' : 'heute ' + (dran.length === 1 ? 'steht 1 Aufgabe' : 'stehen ' + dran.length + ' Aufgaben') + ' an:\n' + dran.slice(0, 30).map(function (a) {
+    // Dazu alles Übrige, wofür die Person zuständig ist, damit die eine E-Mail vollständig ist
+    var genannt = {}, rest;
+    dran.concat(bald, frist).forEach(function (a) { genannt[a.id] = 1; });
+    rest = offen.filter(function (a) { return !genannt[a.id]; }).sort(function (x, y) { return rang(x) < rang(y) ? -1 : 1; });
+    var text = (!dran.length ? 'Für heute steht nichts an.' : 'Heute ' + (dran.length === 1 ? 'steht 1 Aufgabe' : 'stehen ' + dran.length + ' Aufgaben') + ' an:\n' + dran.slice(0, 30).map(function (a) {
       return '- ' + (a.dringend ? 'Dringend: ' : '') + (a.uhrzeit && a.faellig === heute ? a.uhrzeit + ' Uhr: ' : '') + name(a) + (a.faellig && a.faellig < heute ? ', überfällig seit ' + d(a.faellig) : '');
     }).join('\n') + (dran.length > 30 ? '\n- und ' + (dran.length - 30) + ' weitere' : '')) +
       (bald.length ? '\n\nTermine in den nächsten Tagen:\n' + bald.map(function (a) { return '- ' + wann_(a) + ': ' + name(a); }).join('\n') : '') +
-      (frist.length ? '\n\nBald fällig:\n' + frist.map(function (a) { return '- ' + d(a.faellig) + ': ' + name(a); }).join('\n') : '') + '\n\nInsgesamt offen: ' + offen.length;
-    if (b.email && will_(b, 'morgen', 'ohneMail')) sende_(db, b.email, appName_(db) + ': ' + (dran.length ? 'Heute ' + (dran.length === 1 ? '1 Aufgabe' : dran.length + ' Aufgaben') : bald.length ? 'Termine in den nächsten Tagen' : 'Bald fällig'), text, '');
-    if (will_(b, 'morgen', 'ohnePush')) push.push(b.id);
-    texte.push(text);
+      (frist.length ? '\n\nBald fällig:\n' + frist.map(function (a) { return '- ' + d(a.faellig) + ': ' + name(a); }).join('\n') : '') +
+      (rest.length ? '\n\nAußerdem offen:\n' + rest.slice(0, 30).map(function (a) { return '- ' + name(a) + (a.faellig ? ', fällig am ' + d(a.faellig) : ''); }).join('\n') + (rest.length > 30 ? '\n- und ' + (rest.length - 30) + ' weitere' : '') : '') +
+      '\n\nInsgesamt offen: ' + offen.length;
+    lege_(post, b, 'morgen', dran.length ? 'Heute ' + (dran.length === 1 ? '1 Aufgabe' : dran.length + ' Aufgaben') : bald.length ? 'Termine in den nächsten Tagen' : 'Bald fällig', text, dran.slice(0, 30).map(function (a) { return a.id; }));
   });
-  if (push.length) db.push(push);
-  return texte.join('\n\n');
 }
 /* Überfällig: Wer eine Aufgabe eingetragen hat, erfährt einmal, dass sie nicht fristgerecht erledigt wurde.
    Je Auftraggeber eine Nachricht für alles, was neu überfällig ist. Älteres als sieben Tage wird nicht mehr nachgemeldet. */
@@ -1068,7 +1099,7 @@ function termineSpaet_(db) {
     return n;
   });
 }
-function mahnen_(db, es, heute, d) {
+function mahnen_(db, es, heute, d, post) {
   db = mitRev_(db);
   if (es.erinnern === false) return 0;
   return db.sperre(function () {
@@ -1083,10 +1114,12 @@ function mahnen_(db, es, heute, d) {
     });
     Object.keys(je).forEach(function (wer) {
       var l = je[wer].sort(function (x, y) { return x.faellig < y.faellig ? -1 : 1; });
-      benachrichtige_(db, [wer], l.length === 1 ? 'Überfällig: ' + kurz_(l[0]) : l.length + ' Aufgaben sind überfällig',
+      var b = db.alle('Benutzer').filter(function (z) { return z.id === wer && z.aktiv; })[0];
+      if (!b) return;
+      lege_(post, b, 'fristen', post[wer] && post[wer].mail.length ? (l.length === 1 ? '1 eigene Meldung überfällig' : l.length + ' eigene Meldungen überfällig') : l.length === 1 ? 'Überfällig: ' + kurz_(l[0]) : l.length + ' Aufgaben sind überfällig',
         (l.length === 1 ? 'Eine Aufgabe, die Du eingetragen hast, wurde nicht fristgerecht erledigt:' : 'Diese Aufgaben, die Du eingetragen hast, wurden nicht fristgerecht erledigt:') + '\n\n' + l.map(function (a) {
           return '- ' + (a.art === 'fahrt' ? 'Fahrdienst am ' + wann_(a) : a.titel + (a.ort ? ' (' + a.ort + ')' : '') + ', fällig am ' + d(a.faellig)) + ', zuständig: ' + (a.fuer ? namen[a.fuer] || 'unbekannt' : 'Hausmeister');
-        }).join('\n'), l.length === 1 ? l[0].id : '', '', 'fristen');
+        }).join('\n'), l.map(function (a) { return a.id; }));
     });
     return n;
   });
