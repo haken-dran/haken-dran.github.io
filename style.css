@@ -54,6 +54,12 @@ textarea{min-height:92px;resize:vertical}
 ::placeholder{color:var(--matt);opacity:1;font-weight:400}
 form{display:grid;gap:18px}label,.feld{display:grid;gap:6px;font-weight:600}label small,.klein{font-weight:400;font-size:14px;color:var(--matt)}
 .fehler{color:var(--rot);font-weight:600}.fehler:empty{display:none}
+/* Absendeknopf langer Formulare: schwebt unten rechts, solange das Formular zu sehen ist, und ruht am Ende des Formulars an derselben Stelle.
+   Was nicht gelungen ist, steht gleich darüber. Nie für Löschen verwenden. */
+.leiste{position:sticky;z-index:2;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:grid;justify-items:end;gap:8px;pointer-events:none}.leiste>*{pointer-events:auto}.leiste .reihe{margin:0;gap:8px;justify-content:flex-end}
+.leiste .knopf,.leiste .zweit{box-shadow:0 0 0 3px var(--bg),0 6px 18px #14203059}.leiste .fehler{margin:0;padding:10px 14px;border-radius:10px;background:var(--warn);color:var(--warntext);box-shadow:0 0 0 3px var(--bg),0 6px 18px #14203059}
+#blatt .leiste{bottom:-42px}.schmal #blatt .leiste{bottom:-22px} /* der untere Innenabstand von #blatt zählt bei „sticky“ mit, hier abgezogen: bleibt 14 */
+#blatt:has(.leiste){scroll-padding-bottom:88px}body:has(#arbeit:not([hidden]) #blatt .leiste) #meldung{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
 .zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px 12px;align-items:end}
 .zwei.eng{grid-template-columns:repeat(auto-fit,minmax(136px,1fr))} /* kurze Felder bleiben auch am Handy nebeneinander */
 .paar{display:flex;gap:10px}.paar>*{flex:1 1 0;max-width:280px;padding:8px 6px;gap:6px;font-size:15px;line-height:1.2}

@@ -187,8 +187,8 @@ function zeigeFormular(art, zielId) {
       <div id="f-rundfeld" class="kasten" style="display:grid;gap:14px"><label>Prüfpunkte<small>Ein Punkt je Zeile. Beim Rundgang wird jeder Punkt mit „In Ordnung“ oder „Mangel“ bewertet.</small><textarea id="f-punkte" maxlength="6000" style="min-height:130px">${esc(punkte)}</textarea></label>
       <label>Beispiel einfügen<select id="f-beispiel"><option value="">Auswählen</option>${Object.keys(RUNDGAENGE).map(n => `<option>${esc(n)}</option>`).join('')}</select></label></div>` : ''}
     ${anlage && f.wartung ? `<p class="klein">Wartung für die Anlage „${esc(anlage.name)}“. Mit der Erledigung rückt deren nächster Termin automatisch weiter.</p>` : ''}
-    <p class="fehler" role="alert"></p><p class="klein">Ersteller: ${esc(a ? wer(a.erstelltVon) : stand.ich.name)}</p>
-    <button class="knopf" id="f-los">${a ? 'Änderungen speichern' : 'Aufgabe speichern'}</button></form>`;
+    <p class="klein">Ersteller: ${esc(a ? wer(a.erstelltVon) : stand.ich.name)}</p>
+    <div class="leiste"><p class="fehler" role="alert"></p><button class="knopf" id="f-los">${a ? 'Änderungen speichern' : 'Aufgabe speichern'}</button></div></form>`;
   $('#f-wdh').value = wahl; $('#f-einheit').value = w?.einheit || 'wochen';
   const bw = $('#f-bereich');
   if (bw) { bw.value = a?.bereich || v.bereich || qrOrt?.bereich || ''; bw.onchange = () => f.bereichFest = true; }
@@ -274,7 +274,7 @@ function zeigeFormular(art, zielId) {
     if (formular === f) zeigeMini($('#f-fotos'), f.fotos);
   };
   $('#aufgabenform').onsubmit = async e => {
-    e.preventDefault(); const k = e.submitter || $('#aufgabenform button.knopf:last-of-type'), fe = $('#aufgabenform .fehler'), x = $('#f-wdh').value;
+    e.preventDefault(); const k = e.submitter || $('#f-los'), fe = $('#aufgabenform .leiste .fehler'), x = $('#f-wdh').value;
     if (f.arbeitet) { fe.textContent = 'Bitte einen Moment, ein Foto wird noch verarbeitet.'; return; }
     fe.textContent = ''; const t = k.textContent; arbeite(k, true, 'Wird gespeichert');
     // Bei einer Störung steht die Anlage vorn im Titel, damit die Liste für sich spricht
@@ -352,11 +352,11 @@ function zeigeKonto() {
     <div><h2>${esc(ich.name)}</h2><p class="klein">${ROLLE[ich.rolle]}${ich.ausfuehrend && ich.rolle !== 'hausmeister' ? ', erledigt Aufgaben' : ''}</p></div><button type="button" class="zweit" id="k-ab">${ic('aus')}Abmelden</button></div>
     ${menue.length ? `<section class="abschnitt"><h3>Verwaltung</h3><ul class="menue">${menue.map(m => `<li><a href="#${m[0]}">${ic(m[0])}<span>${m[1]}</span><span class="klein">${esc(m[2])}</span></a></li>`).join('')}</ul></section>` : ''}
     <section class="abschnitt"><h3>Benachrichtigungen</h3><form id="k-mail"><label>E-Mail-Adresse<small>Für Nachrichten und um eine vergessene PIN neu festzulegen. Leer lassen für keine E-Mails.</small><input id="k-email" type="email" maxlength="120" autocomplete="email" value="${esc(ich.email)}"></label><button class="knopf" style="justify-self:start">E-Mail speichern</button></form><div id="k-push" style="margin-top:18px"></div>
-      <form id="k-nachr" style="margin-top:18px">${nachrFelder(ich)}<button class="knopf" style="justify-self:start">Auswahl speichern</button></form></section>
+      <form id="k-nachr" style="margin-top:18px">${nachrFelder(ich)}<div class="leiste"><button class="knopf">Auswahl speichern</button></div></form></section>
     ${ich.ausfuehrend ? `<section class="abschnitt" id="k-abw"><h3>Abwesenheit</h3><form id="k-abwform">
       <p class="klein">Bist Du im Urlaub oder krank, warnt die App beim Zuweisen. Deine Vertretung ist in dieser Zeit für Deine Aufgaben mit zuständig und wird benachrichtigt.</p>
       ${abwFelder('k', stand.benutzer.find(n => n.id === ich.id) || {}, ich.id)}
-      <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Abwesenheit speichern</button>${stand.benutzer.find(n => n.id === ich.id)?.abwBis ? '<button type="button" class="zweit" id="k-abwende">Abwesenheit beenden</button>' : ''}</div></form></section>` : ''}
+      ${stand.benutzer.find(n => n.id === ich.id)?.abwBis ? '<button type="button" class="zweit" id="k-abwende" style="justify-self:start">Abwesenheit beenden</button>' : ''}<div class="leiste"><p class="fehler" role="alert"></p><button class="knopf">Abwesenheit speichern</button></div></form></section>` : ''}
     <section class="abschnitt" id="k-sperre"><h3>Stand-by</h3><p class="klein">${sperrMin() ? `Nach ${sperrMin()} Minuten ohne Bedienung sperrt sich die App. Du bleibst angemeldet und entsperrst sie mit Deiner PIN.` : 'Der Stand-by ist ausgeschaltet. Die App sperrt sich nicht von selbst.'}</p><div id="k-finger"></div></section>
     <section class="abschnitt"><h3>PIN ändern</h3><form id="k-pin">${pinFelder('Bisherige PIN')}<button class="knopf" style="justify-self:start">PIN speichern</button></form>
       <p class="klein" id="k-pinhilfe" style="margin-top:10px">Bisherige PIN vergessen? Abmelden und auf der Anmeldeseite „PIN vergessen?“ wählen, dafür muss oben eine E-Mail-Adresse gespeichert sein. ${admin ? 'Sonst kann ein anderer Administrator unter „Benutzer“ eine neue Start-PIN für Dich erzeugen.' : 'Sonst erzeugt ein Administrator eine neue Start-PIN für Dich.'}</p></section>
@@ -429,7 +429,7 @@ function nutzerForm(n) {
     ${n ? `<div id="n-abwfeld" style="display:grid;gap:14px">${abwFelder('n', n, n.id)}<p class="klein" style="margin-top:-8px">„bis“ leer lassen, wenn die Person da ist.</p></div>` : ''}
     ${n ? (n.aktiv ? '' : '<p class="klein" id="n-inaktiv"><b>Zurzeit inaktiv.</b> Eine Anmeldung ist nicht möglich.</p>')
       : '<p class="klein">Die Start-PIN erzeugt die App. Nach dem Speichern erscheint ein Zettel mit QR-Code für die erste Anmeldung.</p>'}
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button><button type="button" class="zweit" id="n-ab">Abbrechen</button></div>
+    <div class="leiste"><p class="fehler" role="alert"></p><div class="reihe"><button type="button" class="zweit" id="n-ab">Abbrechen</button><button class="knopf">${n ? 'Speichern' : 'Anlegen'}</button></div></div>
     ${!n ? '' : selbst ? '<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" id="n-selbst">Das bist Du selbst. Deine PIN änderst Du unter Deinem Namen bei „PIN ändern“. Ist sie vergessen, hilft „PIN vergessen?“ auf der Anmeldeseite oder ein anderer Administrator mit einer neuen Start-PIN für Dich.</p></div>'
       : `<div style="border-top:1px solid var(--linie);padding-top:12px"><p class="klein" style="margin-bottom:8px">PIN vergessen? Die neue Start-PIN ersetzt die bisherige PIN und meldet ${esc(n.name)} auf allen Geräten ab. Bei der nächsten Anmeldung legt ${esc(n.name)} wieder eine eigene PIN fest.</p>
       <button type="button" class="zweit" id="n-zurueck">Neue Start-PIN erzeugen</button></div>
@@ -505,7 +505,7 @@ function nutzerVieleForm() {
     ${nachrFelder()}<p class="klein" style="margin-top:-6px">Gilt für alle, die hier angelegt werden. E-Mails kommen erst, wenn eine Adresse eingetragen ist. ${PUSHTEXT}</p>
     ${fingerFeld()}
     <p class="klein">Jeder bekommt eine eigene zufällige Start-PIN. Die Zettel mit den PINs werden danach einmal angezeigt und lassen sich drucken.</p>
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Anlegen</button><button type="button" class="zweit" id="nv-ab">Abbrechen</button></div></form>`;
+    <div class="leiste"><p class="fehler" role="alert"></p><div class="reihe"><button type="button" class="zweit" id="nv-ab">Abbrechen</button><button class="knopf">Anlegen</button></div></div></form>`;
   $('#nv-rolle').onchange = $('#nv-aus').onchange = () => nachrZeilen(w, $('#nv-rolle').value, $('#nv-aus').checked); $('#nv-rolle').onchange();
   $('#nv-ab').onclick = () => w.innerHTML = '';
   $('form', w).onsubmit = async e => {
@@ -600,7 +600,7 @@ function zeigeAnlage(id) {
     <div class="zwei"><label>Wartungsfirma<input id="an-firma" maxlength="120" value="${esc(x?.firma)}"></label><label>Telefon<input id="an-tel" type="tel" maxlength="40" value="${esc(x?.telefon)}"></label></div>
     <div class="zwei"><label>Nächste Wartung<input id="an-datum" type="date" value="${esc(x?.naechste)}"></label><label>Wiederholung in Monaten<small>0 für keine feste Frist</small><input id="an-iv" type="number" inputmode="numeric" min="0" max="120" value="${x?.intervall ?? 12}"></label></div>
     <label>Notizen<textarea id="an-notiz" maxlength="1000">${esc(x?.notiz)}</textarea></label>
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button>${x && stand.ich.rolle === 'admin' ? '<button type="button" class="zweit rot" id="an-weg">Anlage löschen</button>' : ''}</div></form>`;
+    ${x && stand.ich.rolle === 'admin' ? '<button type="button" class="zweit rot" id="an-weg" style="justify-self:start">Anlage löschen</button>' : ''}<div class="leiste"><p class="fehler" role="alert"></p><button class="knopf">Speichern</button></div></form>`;
   if (x) $('#an-aufgabe').onclick = () => { vorgabe = { anlageId: x.id, wartung: true, titel: 'Wartung: ' + x.name, ort: x.ort, faellig: x.naechste }; location.hash = 'neu'; };
   $('#anlageform').onsubmit = async e => {
     e.preventDefault(); const kn = e.submitter, f = $('#anlageform .fehler'); f.textContent = ''; arbeite(kn);
@@ -626,7 +626,7 @@ function zeigeOrte() {
     <form id="ortform" class="kasten"><h3>${o ? 'Ort bearbeiten' : 'Neuer Ort'}</h3><label>Name<input id="o-name" maxlength="80" required value="${esc(o?.name)}"></label>
     <div class="zwei eng"><label>Stockwerk<select id="o-etage">${ETAGEN.map(e => `<option>${e}</option>`).join('')}</select></label>
     <label>Bereich<select id="o-bereich"><option value="">Kein Bereich</option>${bereiche.map(x => `<option>${esc(x)}</option>`).join('')}</select></label></div>
-    <p class="fehler" role="alert"></p><div class="reihe" style="margin:0"><button class="knopf">Speichern</button>${o ? '<button type="button" class="zweit" id="o-ab">Abbrechen</button><button type="button" class="zweit rot" id="o-weg">Ort löschen</button>' : ''}</div></form>` +
+    ${o ? '<button type="button" class="zweit rot" id="o-weg" style="justify-self:start">Ort löschen</button>' : ''}<div class="leiste"><p class="fehler" role="alert"></p><div class="reihe">${o ? '<button type="button" class="zweit" id="o-ab">Abbrechen</button>' : ''}<button class="knopf">Speichern</button></div></div></form>` +
     ETAGEN.filter(e => stand.orte.some(x => x.etage === e)).map(e => `<h3 class="gruppe">${e}</h3><ul class="nutzer">${stand.orte.filter(x => x.etage === e).sort((x, y) => x.name.localeCompare(y.name, 'de')).map(x =>
       `<li><span>${esc(x.name)}<br><span class="klein">${esc(x.bereich || 'Kein Bereich')}</span></span><span class="reihe" style="margin:0;flex-wrap:nowrap"><a class="knopf zweit" href="#qr-${esc(x.id)}">QR-Code</a><button type="button" class="zweit nurbild" data-ort="${esc(x.id)}" aria-label="${esc(x.name)} bearbeiten" title="Bearbeiten">${ic('stift')}</button></span></li>`).join('')}</ul>`).join('');
   $('#o-etage').value = o?.etage || 'EG'; $('#o-bereich').value = o?.bereich || '';

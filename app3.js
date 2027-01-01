@@ -256,7 +256,7 @@ function zeigeEinstellungen() {
     <h3 class="abschnitt" style="margin-top:6px">Fahrdienste</h3>
     <label>Angaben zu Fahrgast, Adressen und Telefon<select id="es-fahrt"><option value="0">Behalten</option><option value="30">30 Tage nach der Fahrt löschen</option><option value="90">90 Tage nach der Fahrt löschen</option></select></label>
     <p class="klein" style="margin-top:-10px">Gelöscht werden auch Beschreibung, Notiz und Rückfragen der Fahrt. Dass sie stattfand, wann und wer gefahren ist, bleibt stehen.</p>
-    <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Speichern</button></form>
+    <div class="leiste"><p class="fehler" role="alert"></p><button class="knopf">Speichern</button></div></form>
     ${DEMO ? '' : `<section class="abschnitt"><h3>Sicherungskopie</h3><p class="klein">Einmal pro Woche legt der Server eine Kopie aller Daten in Google Drive ab, im Ordner „Haken dran Sicherungen“. Die letzten acht bleiben erhalten. ${sich ? 'Letzte Kopie: ' + esc(tag(sich)) + '.' : 'Noch keine Kopie vorhanden, die erste entsteht am nächsten Morgen.'}</p></section>`}`;
   $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0); $('#es-sperre').value = String(sperrMin()); ($('#es-sperre').onchange = () => $('#es-ohne').hidden = $('#es-sperre').value !== '0')();
   $('#es-ruhe').value = es.ruhe === 'nichts' ? 'nichts' : 'dringend';
@@ -364,7 +364,7 @@ async function zeigeExtern() {
     <label>Firma und Name<input id="x-name" maxlength="80" required autocomplete="organization"></label>
     <label>Was wurde gemacht?<textarea id="x-notiz" maxlength="1000"></textarea></label>
     <div class="feld"><span>Fotos (höchstens 2)</span><div class="fotos" id="x-fotos" hidden></div><div class="paar" style="margin-top:4px"><button type="button" class="zweit nurhandy" id="x-aufnehmen">${ic('kamera')}Foto aufnehmen</button><button type="button" class="zweit" id="x-waehlen">${ic('bild')}Bild auswählen</button></div><input type="file" id="x-kamera" accept="image/*" capture="environment" hidden><input type="file" id="x-datei" accept="image/*" hidden></div>
-    <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Als fertig melden</button></form>`}`;
+    <div class="leiste"><p class="fehler" role="alert"></p><button class="knopf">Als fertig melden</button></div></form>`}`;
   fuelleBilder(w, link);
   // Nur die Liste neu zeichnen, damit angefangene Eingaben im Formular stehen bleiben. Was der Auftraggeber abgehakt hat, ist fest.
   const malTeile = () => {
