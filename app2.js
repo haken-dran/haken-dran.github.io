@@ -367,7 +367,7 @@ function zeigeKonto() {
   if ($('#k-thema')) $('#k-thema').onclick = e => {
     const k = e.target.closest('[data-thema]'); if (!k) return;
     if (k.dataset.thema) lager.setze('thema', k.dataset.thema); else lager.weg('thema');
-    setzeThema(); zeigeKonto();
+    setzeThema(); $('#k-thema').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === k)); // nicht neu zeichnen: Angefangene Eingaben bleiben stehen
   };
   if ($('#k-anzeige')) $('#k-anzeige').onclick = () => { if (hmAnzeige.anwenden().aktiv) lager.setze('ohneausgleich', true); else lager.weg('ohneausgleich'); hmAnzeige.anwenden(); zeigeKonto(); };
   if ($('#k-update')) $('#k-update').onclick = e => mitKnopf(e.target, () => pruefeUpdate('manuell'));
@@ -377,7 +377,7 @@ function zeigeKonto() {
   $('#k-nachr').onsubmit = e => { e.preventDefault(); mitKnopf(e.submitter, async () => { await api('nachrichten', nachrWerte($('#k-nachr'))); melde('Auswahl gespeichert.'); }); };
   pinForm($('#k-pin'), () => { $('#k-pin').reset(); melde('Deine PIN ist geändert.'); });
   if ($('#k-abwform')) {
-    const sende = (daten, text) => async e => { const f = $('#k-abwform .fehler'); f.textContent = ''; try { await api('abwesenheit', daten()); if (sicht === 'konto') zeigeKonto(); melde(text); } catch (x) { f.textContent = x.message; } };
+    const sende = (daten, text) => async e => { const f = $('#k-abwform .fehler'); f.textContent = ''; try { await api('abwesenheit', daten()); if (sicht === 'konto' && !ungesichert().length) zeigeKonto(); melde(text); } catch (x) { f.textContent = x.message; } };
     $('#k-abwform').onsubmit = e => { e.preventDefault(); if (!$('#k-abwbis').value) { $('#k-abwform .fehler').textContent = 'Bitte angeben, bis wann Du abwesend bist.'; return; } mitKnopf(e.submitter, sende(() => ({ von: $('#k-abwvon').value, bis: $('#k-abwbis').value, vertretung: $('#k-vertretung').value }), 'Abwesenheit gespeichert.')); };
     if ($('#k-abwende')) $('#k-abwende').onclick = e => mitKnopf(e.target, sende(() => ({ bis: '' }), 'Abwesenheit beendet.'));
   }

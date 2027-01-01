@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Haken dran: Handbuch zum Blättern</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#14356b"><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;background:radial-gradient(120% 90% at 50% 30%,#2f5f9f,#14356b 70%,#0e2750);-webkit-user-select:none;user-select:none}
+header,footer{flex:none;display:flex;align-items:center;gap:10px;padding:10px calc(14px + env(safe-area-inset-right,0px)) 10px calc(14px + env(safe-area-inset-left,0px))}
+header{justify-content:space-between;padding-top:calc(10px + env(safe-area-inset-top,0px))}footer{justify-content:center;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+header div{display:flex;gap:10px}
+button,.knopf{font:inherit;font-weight:600;color:#fff;background:#ffffff26;border:0;border-radius:22px;min-height:44px;padding:10px 18px;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.35;cursor:default}footer button{background:#ffc233;color:#14356b;width:52px;padding:0;flex:none}footer button svg{width:24px;height:24px}[hidden]{display:none!important}
+#regler{flex:0 1 320px;min-width:60px;accent-color:#ffc233;height:44px}#stand{min-width:96px;text-align:center;font-variant-numeric:tabular-nums}
+@media(hover:hover){button:not(:disabled):hover,.knopf:hover{filter:brightness(1.12)}}:focus-visible{outline:3px solid #ffc233;outline-offset:2px}
+main{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:pinch-zoom}main.nah{touch-action:auto}
+#buch{position:absolute;left:50%;top:50%;perspective:2600px;transition:transform .55s ease}
+.blatt{position:absolute;top:0;height:100%;transform-origin:0 50%;transform-style:preserve-3d;cursor:pointer}
+.seite{position:absolute;inset:0;background:#fff;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;box-shadow:0 0 1px #0006}
+.seite.hinten{transform:rotateY(180deg)}.seite img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.seite::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#0e275033,#0e275000 7%)}.seite.hinten::after{background:linear-gradient(270deg,#0e275033,#0e275000 7%)}
+.dunkel{position:absolute;inset:0;background:#0e2750;opacity:0;pointer-events:none}.seite a{position:absolute;border-radius:4px;z-index:1}@media(hover:hover){.seite a:hover{background:#ffc23340}}
+#boden{position:absolute;inset:0;box-shadow:0 18px 50px #0007;transition:left .55s ease,right .55s ease}
+@media(max-width:430px){header,footer{gap:8px}.knopf,header button{padding:10px 14px}#stand{min-width:78px}}
+@media(max-height:460px){header{position:absolute;z-index:3;left:0;right:0;pointer-events:none;background:none}header>*{pointer-events:auto}footer{padding-block:4px}}
+</style></head><body>
+<header><a class="knopf" href="handbuch.html#inhalt">Zum Handbuch</a><div><button type="button" id="voll" hidden>Vollbild</button><a class="knopf" href="Haken-dran-Handbuch.pdf" download="Haken dran Handbuch.pdf">PDF</a></div></header>
+<main id="buehne" aria-label="Handbuch zum Blättern"><div id="buch"><div id="boden"></div></div></main>
+<footer><button type="button" id="vor" aria-label="Zurückblättern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button><input id="regler" type="range" min="1" step="1" aria-label="Seite wählen"><span id="stand" role="status"></span><button type="button" id="weiter" aria-label="Weiterblättern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button></footer>
+<script>
+const SEITEN = [{"bild": "heft/01.webp?v=b77be041", "titel": "Titelblatt", "links": []}, {"bild": "heft/02.webp?v=f8e7ec3d", "titel": "Inhalt", "links": [[8.04, 12.86, 50.54, 2.4, 4], [58.57, 12.86, 24.46, 2.4, 4], [86.43, 12.86, 5.36, 2.4, 4], [8.04, 15.76, 50.54, 2.27, 5], [58.57, 15.76, 24.46, 2.27, 5], [86.43, 15.76, 5.36, 2.27, 5], [8.04, 18.53, 50.54, 2.4, 6], [58.57, 18.53, 24.46, 2.4, 6], [86.43, 18.53, 5.36, 2.4, 6], [8.04, 21.43, 50.54, 2.27, 7], [58.57, 21.43, 24.46, 2.27, 7], [86.43, 21.43, 5.36, 2.27, 7], [8.04, 24.33, 50.54, 2.27, 8], [58.57, 24.33, 24.46, 2.27, 8], [86.43, 24.33, 5.36, 2.27, 8], [8.04, 27.1, 50.54, 2.27, 9], [58.57, 27.1, 24.46, 2.27, 9], [86.43, 27.1, 5.36, 2.27, 9], [8.04, 30.0, 50.54, 2.27, 10], [58.57, 30.0, 24.46, 2.27, 10], [86.43, 30.0, 5.36, 2.27, 10], [8.04, 32.78, 50.54, 2.27, 11], [58.57, 32.78, 24.46, 2.27, 11], [86.43, 32.78, 5.36, 2.27, 11], [8.04, 35.67, 50.54, 2.27, 12], [58.57, 35.67, 24.46, 2.27, 12], [86.43, 35.67, 5.36, 2.27, 12], [8.04, 38.45, 50.54, 2.4, 13], [58.57, 38.45, 24.46, 2.4, 13], [86.43, 38.45, 5.36, 2.4, 13], [8.04, 41.35, 50.54, 2.27, 14], [58.57, 41.35, 24.46, 2.27, 14], [86.43, 41.35, 5.36, 2.27, 14], [8.04, 44.25, 50.54, 2.27, 15], [58.57, 44.25, 24.46, 2.27, 15], [86.43, 44.25, 5.36, 2.27, 15], [8.04, 47.02, 50.54, 2.27, 16], [58.57, 47.02, 24.46, 2.27, 16], [86.43, 47.02, 5.36, 2.27, 16], [8.04, 49.92, 50.54, 2.27, 17], [58.57, 49.92, 24.46, 2.27, 17], [86.43, 49.92, 5.36, 2.27, 17], [8.04, 52.69, 50.54, 2.27, 18], [58.57, 52.69, 24.46, 2.27, 18], [86.43, 52.69, 5.36, 2.27, 18], [8.04, 55.59, 50.54, 2.27, 19], [58.57, 55.59, 24.46, 2.27, 19], [86.43, 55.59, 5.36, 2.27, 19], [8.04, 58.37, 50.54, 2.4, 20], [58.57, 58.37, 24.46, 2.4, 20], [86.43, 58.37, 5.36, 2.4, 20], [8.04, 61.26, 50.54, 2.27, 21], [58.57, 61.26, 24.46, 2.27, 21], [86.43, 61.26, 5.36, 2.27, 21], [8.04, 64.04, 50.54, 2.4, 22], [58.57, 64.04, 24.46, 2.4, 22], [86.43, 64.04, 5.36, 2.4, 22], [8.04, 66.94, 50.54, 2.27, 23], [58.57, 66.94, 24.46, 2.27, 23], [86.43, 66.94, 5.36, 2.27, 23], [8.04, 69.84, 50.54, 2.27, 24], [58.57, 69.84, 24.46, 2.27, 24], [86.43, 69.84, 5.36, 2.27, 24], [8.04, 72.61, 50.54, 2.27, 25], [58.57, 72.61, 24.46, 2.27, 25], [86.43, 72.61, 5.36, 2.27, 25], [8.04, 75.51, 50.54, 2.27, 26], [58.57, 75.51, 24.46, 2.27, 26], [86.43, 75.51, 5.36, 2.27, 26], [8.04, 78.28, 50.54, 2.27, 27], [58.57, 78.28, 24.46, 2.27, 27], [86.43, 78.28, 5.36, 2.27, 27]]}, {"bild": "heft/03.webp?v=23d01b00", "titel": "Haken dran in Kürze", "links": [[8.04, 93.66, 23.93, 1.89, 2], [90.18, 93.79, 1.61, 2.27, 2]]}, {"bild": "heft/04.webp?v=674b6a53", "titel": "App installieren", "links": [[29.64, 20.8, 37.14, 3.03, "https://haken-dran.github.io/"], [8.04, 93.79, 1.79, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/05.webp?v=75909ea1", "titel": "Zum ersten Mal anmelden", "links": [[8.04, 93.66, 23.93, 1.89, 2], [90.18, 93.79, 1.61, 2.27, 2]]}, {"bild": "heft/06.webp?v=d56451dc", "titel": "Stand-by und Fingerabdruck", "links": [[8.04, 93.79, 1.79, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/07.webp?v=abfc445c", "titel": "Die Liste", "links": [[8.04, 93.66, 23.93, 1.89, 2], [90.18, 93.79, 1.61, 2.27, 2]]}, {"bild": "heft/08.webp?v=2a96b076", "titel": "Eine Aufgabe eintragen", "links": [[8.04, 93.79, 1.79, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/09.webp?v=903c38c9", "titel": "Foto, Termin, Wiederholung", "links": [[8.04, 93.66, 23.93, 1.89, 2], [90.0, 93.79, 1.79, 2.27, 2]]}, {"bild": "heft/10.webp?v=bc79924f", "titel": "Teilaufgaben, Ändern, Kopieren", "links": [[8.04, 93.79, 3.04, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/11.webp?v=2c172bb0", "titel": "Melden per QR-Code", "links": [[8.04, 93.66, 23.93, 1.89, 2], [89.46, 93.79, 2.32, 2.27, 2]]}, {"bild": "heft/12.webp?v=934993e6", "titel": "Fahrdienst eintragen", "links": [[8.04, 93.79, 2.86, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/13.webp?v=15760dce", "titel": "Rückfragen und Stand", "links": [[44.82, 87.74, 8.57, 2.02, 17], [8.04, 93.66, 23.93, 1.89, 2], [88.93, 93.79, 2.86, 2.27, 2]]}, {"bild": "heft/14.webp?v=776b1c7f", "titel": "Dein Tag: Heute und Für mich", "links": [[8.04, 93.79, 3.04, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/15.webp?v=8058be5b", "titel": "Erledigen", "links": [[8.04, 93.66, 23.93, 1.89, 2], [89.11, 93.79, 2.68, 2.27, 2]]}, {"bild": "heft/16.webp?v=5ef9458d", "titel": "Weitergeben und Vertretung", "links": [[8.04, 93.79, 2.86, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/17.webp?v=919d5814", "titel": "Nachrichten", "links": [[8.04, 93.66, 23.93, 1.89, 2], [89.11, 93.79, 2.68, 2.27, 2]]}, {"bild": "heft/18.webp?v=41791dc9", "titel": "Eigene Einstellungen, ohne Netz", "links": [[79.11, 25.72, 9.11, 2.14, 17], [48.57, 31.64, 9.11, 2.14, 16], [78.75, 35.17, 8.21, 2.14, 6], [8.04, 93.79, 2.86, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/19.webp?v=67a25e58", "titel": "Rundgänge", "links": [[8.04, 93.66, 23.93, 1.89, 2], [88.93, 93.79, 2.86, 2.27, 2]]}, {"bild": "heft/20.webp?v=7ff77943", "titel": "Anlagen und Wartung", "links": [[8.04, 93.79, 3.39, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/21.webp?v=f4335777", "titel": "Fremdfirmen beauftragen", "links": [[8.04, 93.66, 23.93, 1.89, 2], [88.93, 93.79, 2.86, 2.27, 2]]}, {"bild": "heft/22.webp?v=0fce52a1", "titel": "Benutzer anlegen", "links": [[43.75, 26.09, 5.89, 2.14, 3], [11.96, 28.62, 1.43, 2.14, 3], [8.04, 93.79, 3.39, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/23.webp?v=bfe29ca1", "titel": "PIN vergessen, Zugang beenden", "links": [[56.43, 81.56, 8.75, 2.02, 16], [8.04, 93.66, 23.93, 1.89, 2], [88.39, 93.79, 3.39, 2.27, 2]]}, {"bild": "heft/24.webp?v=854705ab", "titel": "Orte und QR-Codes", "links": [[8.04, 93.79, 3.39, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/25.webp?v=c6cb4d01", "titel": "Auswertung und Export", "links": [[8.04, 93.66, 23.93, 1.89, 2], [88.57, 93.79, 3.21, 2.27, 2]]}, {"bild": "heft/26.webp?v=3bd23798", "titel": "Einstellungen und alte Daten", "links": [[66.43, 84.71, 9.29, 2.02, 25], [8.04, 93.79, 3.39, 2.27, 2], [67.86, 93.66, 23.93, 1.89, 2]]}, {"bild": "heft/27.webp?v=a719c0b8", "titel": "Häufige Fragen", "links": [[8.04, 93.66, 23.93, 1.89, 2], [88.57, 93.79, 3.21, 2.27, 2]]}, {"bild": "heft/28.webp?v=e4baa2b9", "titel": "Das Wichtigste in Kürze", "links": [[31.79, 72.36, 36.96, 3.03, "https://haken-dran.github.io/"]]}]; // je Seite: bild, titel, links [x, y, b, h in Prozent, Ziel (Seitenzahl oder Adresse)]
+const $ = s => document.querySelector(s), N = SEITEN.length, buch = $('#buch'), buehne = $('#buehne');
+let doppelt = null, blaetter = [], offen = 0, breit = 0, laeuft = 0; // offen = Zahl der umgeschlagenen Blätter
+const RUHIG = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const seiteVon = o => doppelt ? Math.max(1, o * 2) : o + 1, offenFuer = s => doppelt ? Math.floor(s / 2) : s - 1, letzte = () => doppelt ? N / 2 : N - 1;
+function mache(nr, hinten) {
+  const d = document.createElement('div'); d.className = 'seite' + (hinten ? ' hinten' : '');
+  if (nr) {
+    const s = SEITEN[nr - 1], i = new Image(); i.alt = `Seite ${nr}: ${s.titel}`; i.decoding = 'async'; i.dataset.src = s.bild; i.draggable = false; d.append(i);
+    for (const [x, y, b, h, z] of s.links) {
+      const a = document.createElement('a'); a.style.cssText = `left:${x}%;top:${y}%;width:${b}%;height:${h}%`; a.draggable = false;
+      if (typeof z === 'number') { a.href = '#seite-' + z; a.setAttribute('aria-label', `Seite ${z}: ${SEITEN[z - 1].titel}`); a.onclick = e => { e.preventDefault(); geh(offenFuer(z)); }; }
+      else { a.href = z; a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', z); }
+      d.append(a);
+    }
+  }
+  const k = document.createElement('div'); k.className = 'dunkel'; d.append(k); return d;
+}
+function stelle(b) { // Winkel 0 = liegt rechts, 180 = umgeschlagen
+  const w = b.winkel, i = b.nr, um = w > 90;
+  b.el.style.transform = `rotateY(${-w}deg)`; b.el.style.zIndex = um ? i + 1 : blaetter.length - i;
+  const s = Math.sin(w * Math.PI / 180); b.vorn.lastChild.style.opacity = s * .28; b.hinten.lastChild.style.opacity = s * .2;
+  if (!doppelt) { b.el.style.visibility = w >= 179.5 ? 'hidden' : ''; b.el.style.opacity = um ? Math.max(0, 1 - (w - 90) / 70) : 1; }
+}
+function messe() {
+  const W = buehne.clientWidth - 20, H = buehne.clientHeight - 12, d = W >= 640 && W / H >= 1.3;
+  if (d !== doppelt) {
+    const seite = doppelt === null ? (+(location.hash.match(/^#seite-(\d+)$/)?.[1]) || 1) : seiteVon(offen);
+    doppelt = d; blaetter.forEach(b => b.el.remove()); blaetter = [];
+    for (let i = 0; i < (d ? N / 2 : N); i++) {
+      const el = document.createElement('div'); el.className = 'blatt';
+      const vorn = mache(d ? i * 2 + 1 : i + 1), hinten = mache(d ? i * 2 + 2 : 0, true); el.append(vorn, hinten); buch.append(el); blaetter.push({ nr: i, el, vorn, hinten, winkel: 0, ziel: 0 });
+    }
+    offen = Math.max(0, Math.min(letzte(), offenFuer(Math.min(N, Math.max(1, seite)))));
+    blaetter.forEach(b => { b.winkel = b.ziel = b.nr < offen ? 180 : 0; stelle(b); });
+  }
+  breit = Math.floor(Math.min(doppelt ? W / 2 : W, H * 148 / 210)); const hoch = Math.round(breit * 210 / 148);
+  buch.style.width = (doppelt ? 2 : 1) * breit + 'px'; buch.style.height = hoch + 'px';
+  blaetter.forEach(b => { b.el.style.width = breit + 'px'; b.el.style.left = doppelt ? breit + 'px' : 0; });
+  zeige();
+}
+function zeige() {
+  // Zugeschlagen liegt das Heft in der Mitte, aufgeschlagen ebenfalls
+  const rand = doppelt ? (offen === 0 ? -breit / 2 : offen === letzte() ? breit / 2 : 0) : 0;
+  buch.style.transform = `translate(calc(-50% + ${rand}px),-50%)`; $('#boden').style.left = doppelt && offen === 0 ? '50%' : 0; $('#boden').style.right = doppelt && offen === letzte() ? '50%' : 0;
+  const a = seiteVon(offen), b = doppelt && offen > 0 && offen < letzte() ? a + 1 : a;
+  $('#stand').textContent = (a === b ? a : a + '–' + b) + ' von ' + N; const r = $('#regler'); r.max = letzte() + 1; r.value = offen + 1; r.setAttribute('aria-valuetext', `Seite ${a}: ${SEITEN[a - 1].titel}`);
+  $('#vor').disabled = offen === 0; $('#weiter').disabled = offen === letzte();
+  blaetter.forEach(x => {
+    if (Math.abs(x.nr - offen) <= (doppelt ? 2 : 3)) x.el.querySelectorAll('img[data-src]').forEach(i => { i.src = i.dataset.src; delete i.dataset.src; });
+    x.vorn.inert = x.nr !== offen; x.hinten.inert = !(doppelt && x.nr === offen - 1);
+  });
+  try { history.replaceState(null, '', '#seite-' + a); } catch {}
+}
+function geh(ziel) {
+  ziel = Math.max(0, Math.min(letzte(), ziel)); const vor = ziel > offen; offen = ziel;
+  const um = blaetter.filter(b => b.ziel !== (b.nr < ziel ? 180 : 0) || (b.winkel % 180 && !b.start)); if (!vor) um.reverse();
+  const jetzt = performance.now(), dauer = RUHIG ? 1 : 620, abstand = RUHIG ? 0 : Math.min(90, 500 / Math.max(1, um.length));
+  um.forEach((b, i) => { b.ziel = b.nr < ziel ? 180 : 0; b.von = b.winkel; b.start = jetzt + i * abstand; b.dauer = Math.max(160, dauer * Math.abs(b.ziel - b.von) / 180); });
+  zeige(); um.forEach(b => b.el.querySelectorAll('img[data-src]').forEach(i => { i.src = i.dataset.src; delete i.dataset.src; }));
+  if (!laeuft) laeuft = requestAnimationFrame(schritt);
+}
+function schritt(t) {
+  let weiter = false;
+  for (const b of blaetter) if (b.start) {
+    const p = Math.max(0, Math.min(1, (t - b.start) / b.dauer)), e = p < .5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2;
+    b.winkel = b.von + (b.ziel - b.von) * e; stelle(b); if (p < 1) weiter = true; else b.start = 0;
+  }
+  laeuft = weiter ? requestAnimationFrame(schritt) : 0;
+}
+// Ziehen mit Finger oder Maus: Das Blatt folgt, beim Loslassen klappt es um oder fällt zurück. Ein Tipp rechts oder links blättert.
+let zug = null; const nah = () => (window.visualViewport?.scale || 1) > 1.05;
+window.visualViewport?.addEventListener('resize', () => buehne.classList.toggle('nah', nah()));
+buehne.addEventListener('pointerdown', e => { if (e.button || nah() || !e.isPrimary) { zug = null; return; } zug = { x: e.clientX, id: e.pointerId, t: performance.now(), b: null, link: e.target.closest?.('a') }; });
+buehne.addEventListener('pointermove', e => {
+  if (!zug || e.pointerId !== zug.id) return; if (nah()) { zug = null; return; }
+  const dx = e.clientX - zug.x;
+  if (!zug.b) {
+    if (Math.abs(dx) < 8) return; const b = blaetter[dx < 0 ? offen : offen - 1];
+    if (!b || (dx < 0 && offen === letzte()) || b.start) { if (!b || !b.start) zug.leer = true; return; }
+    zug.b = b; zug.vor = dx < 0; try { buehne.setPointerCapture(e.pointerId); } catch {} const n = blaetter[b.nr + 1]; n?.el.querySelectorAll('img[data-src]').forEach(i => { i.src = i.dataset.src; delete i.dataset.src; });
+  }
+  const g = Math.max(0, Math.min(1, (zug.vor ? -dx : dx) / (breit * (doppelt ? 1.7 : .95)))); zug.g = g; zug.b.winkel = zug.vor ? g * 180 : 180 - g * 180; stelle(zug.b);
+});
+const los = e => {
+  if (!zug || e.pointerId !== zug.id) return; const z = zug; zug = null;
+  if (z.b) { const schnell = performance.now() - z.t < 350 && z.g > .06; gezogen = performance.now(); if (e.type !== 'pointercancel' && (z.g > .3 || schnell)) geh(offen + (z.vor ? 1 : -1)); else { z.b.von = z.b.winkel; z.b.start = performance.now(); z.b.dauer = 260; if (!laeuft) laeuft = requestAnimationFrame(schritt); } return; }
+  if (e.type === 'pointercancel' || z.leer || z.link) return;
+  const r = buch.getBoundingClientRect(), x = e.clientX; geh(offen + (x > r.left + r.width * (doppelt ? .5 : .35) ? 1 : -1));
+};
+let gezogen = 0; buehne.addEventListener('pointerup', los); buehne.addEventListener('pointercancel', los);
+buehne.addEventListener('click', e => { if (performance.now() - gezogen < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
+$('#vor').onclick = () => geh(offen - 1); $('#weiter').onclick = () => geh(offen + 1); $('#regler').oninput = e => geh(e.target.value - 1);
+addEventListener('keydown', e => {
+  if (e.target.id === 'regler' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const z = { ArrowRight: offen + 1, PageDown: offen + 1, ArrowLeft: offen - 1, PageUp: offen - 1, Home: 0, End: letzte() }[e.key]; if (z !== undefined) { e.preventDefault(); geh(z); }
+});
+addEventListener('hashchange', () => { const s = +(location.hash.match(/^#seite-(\d+)$/)?.[1]); if (s >= 1 && s <= N) geh(offenFuer(s)); });
+if (document.fullscreenEnabled) { const v = $('#voll'); v.hidden = false; v.onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); document.addEventListener('fullscreenchange', () => v.textContent = document.fullscreenElement ? 'Vollbild aus' : 'Vollbild'); }
+new ResizeObserver(messe).observe(buehne); messe();
+</script></body></html>

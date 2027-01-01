@@ -193,6 +193,11 @@ a.haken i{border-style:dashed} /* Rundgang: öffnet die Checkliste */
 #blatt>*{max-width:760px}
 .oben{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .oben .knopf .ic,.zurueckknopf .ic{margin-left:-6px}
+/* Ab zwei Spalten schwebt „Zurück“ oben rechts neben der Überschrift und bleibt beim Rollen stehen. Auf dem Handy steht es in der festen Leiste oben. */
+html:not(.schmal) #blatt>.oben:not(.nurklein){position:sticky;top:0;z-index:3;height:0;margin:0;align-items:flex-start;justify-content:flex-end;pointer-events:none}
+html:not(.schmal) #blatt>.oben>*{pointer-events:auto;box-shadow:0 0 0 3px var(--bg),0 6px 18px #14203059}
+html:not(.schmal) #blatt>.oben:not(.nurklein)+h2,html:not(.schmal) #blatt>.oben:not(.nurklein)+form>h2{padding-right:150px;min-height:48px;display:flex;align-items:center}
+html:not(.schmal) #blatt:has(>.oben:not(.nurklein)){scroll-padding-top:60px}
 .oben2{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .block{margin-top:22px}.vor{white-space:pre-wrap;overflow-wrap:anywhere}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:20px 0 0}dt{color:var(--matt)}dd{margin:0;overflow-wrap:anywhere}

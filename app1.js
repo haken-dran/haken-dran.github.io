@@ -103,6 +103,7 @@ async function api(aktion, daten = {}, sekunden) {
     throw Object.assign(new Error(r.fehler), { code: r.code });
   }
   if (r.stand && token === req.token && !uebernimm(r.stand)) await holeVoll();
+  if (SPEICHERT.includes(aktion)) gespeichert();
   return r;
 }
 /* Passt das Geänderte nicht zum eigenen Stand (die Prüfsumme stimmt nicht), holt das Gerät einmal alles */
@@ -701,7 +702,7 @@ function zeigeStandby() {
 const istTouch = () => matchMedia('(pointer:coarse)').matches;
 /* Abmelden und zur Anmeldung. Steht noch etwas Ungespeichertes in der App, erst beim zweiten Tippen. */
 async function wechsle(knopf, vergessen) {
-  const offen = !!formular || Object.values(entwuerfe).some(w => w.text.trim());
+  const offen = !!formular || ungesichert().length > 0 || Object.values(entwuerfe).some(w => w.text.trim());
   if (offen && !knopf.dataset.sicher) {
     knopf.dataset.sicher = '1';
     $('#sperre .fehler').textContent = `${stand.ich.name} hat eine Eingabe noch nicht gespeichert. Beim Wechsel geht sie verloren. Zum Fortfahren noch einmal tippen.`;
@@ -964,13 +965,97 @@ function zurFrage(id) {
 }
 /* Die Liste hat die Adresse „uebersicht“. „liste“ heißt auch ihr Platz auf der Seite: Der Browser spränge dorthin, und die Filter rutschten aus dem Bild. */
 const LISTE = 'uebersicht';
-function geheZu(ziel) { location.replace('#' + (ziel === 'liste' ? LISTE : ziel)); }
+function geheZu(ziel) { // führt die App selbst weiter, zum Beispiel nach dem Speichern oder Löschen: keine Rückfrage
+  const neu = '#' + (ziel === 'liste' ? LISTE : ziel); if (neu !== location.hash) ohneFrage = true; location.replace(neu);
+}
 const zurueck = (t, ziel) => `<div class="oben${t ? '' : ' nurklein'}"><a href="#${esc(ziel || LISTE)}" class="knopf zweit">${t ? '' : ic('zurueck')}${t || 'Zur Liste'}</a></div>`;
 // Das Ziel kann aus der Adresse stammen (QR-Seite einer Anlage) und wird deshalb wie jeder fremde Text entschärft
-const kopf = (titel, ziel, rechts) => `<div class="oben nichtdrucken"><a href="#${esc(ziel)}" class="knopf zweit">${ic('zurueck')}Zurück</a>${rechts || ''}</div><h2 style="margin-bottom:14px">${titel}</h2>`;
+const kopf = (titel, ziel, mehr) => `<div class="oben nichtdrucken"><a href="#${esc(ziel)}" class="knopf zweit">${ic('zurueck')}Zurück</a></div><h2 style="margin-bottom:14px">${titel}</h2>${mehr ? `<div class="reihe nichtdrucken" style="margin:0 0 14px">${mehr}</div>` : ''}`;
 $('#blatt').addEventListener('input', e => { const k = e.target.dataset.m; if (k) merk[k] = e.target.value; });
 document.addEventListener('click', e => { if (e.target.closest('[data-drucken]')) window.print(); });
 const druckKnopf = () => ALS_APP ? `<button type="button" class="zweit nichtdrucken" data-drucken>${ic('druck')}Drucken oder als PDF sichern</button>` : '<p class="klein nichtdrucken">Drucken geht in der eingerichteten App, nicht in dieser Vorschau.</p>';
+
+/* ---------- Ungespeicherte Eingaben ----------
+   Wer eine Seite mit geänderten Eingaben verlässt (Zurück, Abbrechen, andere Aufgabe, Zurück-Taste des Geräts), wird gefragt, ob gespeichert werden soll.
+   „Geändert“ heißt: anders als beim Aufbau der Seite. Wer etwas ändert und wieder zurückstellt, wird nicht gefragt. */
+const SPEICHERT = ['aufgabeSpeichern', 'benutzerSpeichern', 'benutzerViele', 'anlageSpeichern', 'ortSpeichern', 'einstellungenSpeichern', 'mailAendern', 'nachrichten', 'abwesenheit', 'rueckfrage', 'rueckfrageAendern', 'zustand'];
+const SICHERN = '#aufgabenform,#k-mail,#k-nachr,#k-abwform,#k-form form,#anlageform,#ortform,#einstform';
+const ausgang = new WeakMap(); // Formular → Inhalt beim Aufbau oder nach dem letzten Speichern
+let ohneFrage = false, abgeschickt = null, erfolge = 0, fragtGerade = false;
+const inhaltVon = f => JSON.stringify([[...f.elements].filter(x => (x.id || x.dataset.n) && !['submit', 'button', 'file'].includes(x.type)).map(x => [x.id || x.dataset.n + x.value, x.type === 'checkbox' ? x.checked : x.value.trim()]),
+  f.id === 'aufgabenform' ? (formular?.fotos || []).map(x => x.id || JSON.stringify(x).length) : 0]);
+new MutationObserver(() => $('#blatt').querySelectorAll(SICHERN).forEach(f => ausgang.has(f) || ausgang.set(f, inhaltVon(f)))).observe($('#blatt'), { childList: true, subtree: true });
+/* Alles auf dem Blatt, was noch nicht gespeichert oder gesendet ist. Eine angefangene Notiz zur Erledigung zählt nicht: Sie bleibt an der Aufgabe stehen. */
+function ungesichert() {
+  const b = $('#blatt'), l = [...b.querySelectorAll(SICHERN)].filter(f => ausgang.has(f) && ausgang.get(f) !== inhaltVon(f) && (f.id !== 'aufgabenform' || formular)).map(f => ({ f, weg: () => ausgang.set(f, inhaltVon(f)) }));
+  l.sort((x, y) => (x.f.id === 'k-abwform') - (y.f.id === 'k-abwform')); // zeichnet die Seite danach neu, deshalb zuletzt
+  const id = sicht.startsWith('aufgabe-') ? sicht.slice(8) : '';
+  if (!id || !stand) return l;
+  b.querySelectorAll('[data-frageform]').forEach(f => {
+    const nid = f.dataset.frageform, m = 'fr' + nid + '-' + id, alt = fragenZu(id).find(n => n.id === nid)?.text || '';
+    if (merk[m] !== undefined && merk[m].trim() !== alt.trim()) l.push({ f, weg: () => delete merk[m] });
+  });
+  const w = $('#wartetform'), a = finde(id);
+  if (w && zustandLaeuft[id] === undefined && $('#w-text').value.trim() && $('#w-text').value.trim() !== (a?.zustandText || '').trim()) l.push({ f: w, weg: () => { delete merk['wartet-' + id]; delete merk['wz-' + id]; } });
+  if ($('#frageform') && entwuerfe[id]?.text.trim()) l.push({ f: $('#frageform'), senden: true, weg: () => delete entwuerfe[id] });
+  return l;
+}
+/* Der Server hat gespeichert: Was abgeschickt wurde, ist ab jetzt der Ausgangszustand. */
+function gespeichert() { erfolge++; if (abgeschickt) ausgang.set(abgeschickt.f, abgeschickt.inhalt); }
+$('#blatt').addEventListener('submit', e => { if (e.target.matches(SICHERN)) abgeschickt = { f: e.target, inhalt: inhaltVon(e.target) }; }, true);
+/* Löst das Speichern aus, das auch der Knopf auslöst, und wartet auf das Ergebnis. Bei einem Fehler bleibt die Seite stehen, der Grund steht dort. */
+async function speichereJetzt(f) {
+  if (!f.reportValidity()) return false;
+  const k = f.querySelector('.knopf:not([type=button])'), vor = erfolge;
+  if (k?.disabled) return false;
+  f.requestSubmit(k);
+  for (;;) {
+    await new Promise(r => setTimeout(r, 50));
+    if (erfolge !== vor || (!f.isConnected && !f.dataset.frageform && f.id !== 'frageform' && f.id !== 'wartetform')) break;
+    if (!k.disabled && !zustandLaeuft[sicht.slice(8)]) return false;
+  }
+  await new Promise(r => setTimeout(r, 50)); // die Seite zeichnet sich nach dem Speichern neu
+  return true;
+}
+/* Ergebnis: true, wenn es weitergehen darf */
+async function darfWeg() {
+  if (fragtGerade) return false;
+  fragtGerade = true;
+  try {
+    // Wird gerade gespeichert, erst das Ergebnis abwarten. Gefragt wird nur, wenn danach noch etwas offen ist.
+    for (let w = false; ; w = true) {
+      if (!ungesichert().some(x => x.f.querySelector('.knopf[aria-busy]'))) { if (w) await new Promise(r => setTimeout(r, 50)); break; }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    const offen = ungesichert(); if (!offen.length) return !$('#z-zurueck');
+    const d = $('#sichern'), senden = offen.every(x => x.senden); d.returnValue = '';
+    $('p', d).textContent = senden ? 'Deine Nachricht ist noch nicht gesendet. Jetzt senden?' : 'Du hast etwas geändert und noch nicht gespeichert. Jetzt speichern?';
+    $('[value=ja]', d).textContent = senden ? 'Ja, senden' : 'Ja, speichern'; $('[value=nein]', d).textContent = senden ? 'Nein, nicht senden' : 'Nein, verwerfen';
+    d.showModal(); await new Promise(f => d.addEventListener('close', f, { once: true }));
+    if (d.returnValue === 'nein') { offen.forEach(x => x.weg()); return true; }
+    if (d.returnValue !== 'ja') return false;
+    for (const x of offen) if (!await speichereJetzt(x.f)) return false;
+    // Die Zettel mit den Start-PINs gibt es nur einmal: nicht darüber hinweggehen
+    if ($('#z-zurueck')) { melde('Gespeichert. Bitte erst den Zettel mit der Start-PIN drucken oder scannen.'); return false; }
+    return true;
+  } finally { fragtGerade = false; }
+}
+$('#sichern').addEventListener('click', e => { const k = e.target.closest('button'); if (k) $('#sichern').close(k.value); });
+/* Was die Seite verlässt oder ein offenes Formular ersetzt, wird angehalten, bis die Frage beantwortet ist. */
+const VERLASSEN = 'a[href^="#"],#k-neu,#k-viele,[data-nutzer],#n-ab,#nv-ab,#n-zurueck,#o-ab,[data-ort],#k-ab,[data-fragen],.fuss';
+document.addEventListener('click', e => {
+  const k = e.target.closest?.(VERLASSEN); if (!k || !stand || standby || k.closest('dialog')) return;
+  const ziel = k.matches('a') ? k.getAttribute('href') : k.dataset.fragen || k.dataset.auf ? '#aufgabe-' + (k.dataset.fragen || k.dataset.auf) : '';
+  if ((ziel && ziel === location.hash) || !ungesichert().length) return;
+  e.preventDefault(); e.stopPropagation();
+  darfWeg().then(ja => {
+    if (!ja) return;
+    if (k.dataset.fragen) return zurFrage(k.dataset.fragen);
+    if (ziel) { if (ziel !== location.hash) location.hash = ziel; return; }
+    const s = k.id ? '#' + k.id : k.dataset.nutzer ? `[data-nutzer="${k.dataset.nutzer}"]` : `[data-ort="${k.dataset.ort}"]`;
+    $(s)?.click();
+  });
+}, true);
 
 // neu: eintragen, melden: über den QR-Code eines Ortes, stoerung: über den QR-Code einer Anlage
 const FORMULARE = ['neu', 'fahrt', 'melden', 'stoerung', 'bearbeiten'];
@@ -988,7 +1073,14 @@ function zeichneBlatt() {
   if (art === 'aufgabe') { zeigeAufgabe(finde(id), neu); return; }
   b.innerHTML = `<p class="leer" style="margin-top:8vh">${FERTIGBILD}Wähle links eine Aufgabe aus oder trag eine neue ein.</p>`; letztesBlatt = '';
 }
-addEventListener('hashchange', () => {
+addEventListener('hashchange', e => {
+  const frei = ohneFrage; ohneFrage = false;
+  // Zurück-Taste oder Wischen: Die Adresse hat schon gewechselt. Die Seite bleibt stehen, bis die Frage beantwortet ist.
+  if (!frei && stand && !standby && $('#extern').hidden && !istZugang() && !istNeuePin() && !istExtern() && ungesichert().length) {
+    history.pushState(null, '', new URL(e.oldURL).hash);
+    darfWeg().then(ja => { if (ja) history.back(); else vorgabe = null; });
+    return;
+  }
   if (istZugang()) return nutzeZugang();
   if (istNeuePin()) return zeigeNeuePin();
   if (istExtern()) return zeigeExtern();
