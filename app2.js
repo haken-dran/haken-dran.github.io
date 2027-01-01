@@ -145,7 +145,7 @@ function zeigeFormular(art, zielId) {
   if (art === 'stoerung' && !stoer) { formular = null; b.innerHTML = zurueck() + '<p class="leer">Diese Anlage gibt es nicht mehr.</p>'; return; }
   const vFuer = v.fuer && leute().some(x => x.id === v.fuer) ? v.fuer : '', vorTeile = a?.teile?.map(x => x.t) || v.teile || [];
   const f = formular = { id: a?.id || uuid(), neu: !a, basis: a?.geaendertAm, fotos: (a?.fotos || []).map(id => ({ id })), anlageId: stoer?.id || v.anlageId || '', wartung: !!v.wartung, arbeitet: 0, ortId: '', bereichFest: !!a || !!v.bereich, teileAuf: vorTeile.length > 0 };
-  const w = a?.wiederholung, wahl = !w ? '' : w.n === 1 && w.einheit !== 'tage' ? w.einheit : 'frei', es = stand.einstellungen;
+  const w = a?.wiederholung, wahl = !w ? '' : w.n === 1 ? w.einheit : 'frei', es = stand.einstellungen;
   const orte = [...new Set([...stand.orte.map(o => o.name), ...stand.aufgaben.map(x => x.ort).filter(Boolean)])].sort((x, y) => x.localeCompare(y, 'de'));
   const bereiche = [...new Set([...es.bereiche, a?.bereich, v.bereich].filter(Boolean))], punkte = (a?.punkte || (intern() && v.punkte) || []).join('\n');
   const anlage = stand.anlagen.find(x => x.id === f.anlageId);
@@ -179,7 +179,8 @@ function zeigeFormular(art, zielId) {
     <div class="schnelltag" id="f-schnelltag" role="group" aria-label="Termin schnell wählen"><button type="button" class="zweit" data-tag="0">Heute</button><button type="button" class="zweit" data-tag="1">Morgen</button><button type="button" class="zweit" data-tag="7">In einer Woche</button></div>
     <p class="klein" id="f-terminhinweis" aria-live="polite" style="margin-top:-8px" hidden></p>
     <p class="achtung" id="f-ruhe" role="status" hidden></p>
-    <label>Wiederholung<select id="f-wdh"><option value="">Einmalig</option><option value="wochen">Wöchentlich</option><option value="monate">Monatlich</option><option value="frei">Eigener Zeitraum</option></select></label>
+    <label>Wiederholung<select id="f-wdh"><option value="">Einmalig</option><option value="tage">Täglich</option><option value="arbeitstage">Arbeitstäglich</option><option value="wochen">Wöchentlich</option><option value="monate">Monatlich</option><option value="frei">Eigener Zeitraum</option></select></label>
+    <p class="klein" id="f-wdhhinweis" aria-live="polite" style="margin-top:-8px" hidden></p>
     <div class="serie" id="f-frei"><span>Alle</span><input id="f-n" type="number" inputmode="numeric" min="1" max="365" aria-label="Anzahl" value="${w?.n || 2}"><select id="f-einheit" aria-label="Einheit"><option value="tage">Tage</option><option value="wochen">Wochen</option><option value="monate">Monate</option></select></div>
     ${stoer ? '' : `<button type="button" class="linkknopf" id="f-teilauf" style="justify-self:start;margin:-8px 0">+ Teilaufgaben zum Abhaken</button>
       <label id="f-teilfeld">Teilaufgaben<small>Eine je Zeile, zum einzelnen Abhaken. Zum Beispiel eine Einkaufsliste.</small><textarea id="f-teile" maxlength="4000" style="min-height:76px">${esc(vorTeile.join('\n'))}</textarea></label>`}
@@ -189,7 +190,7 @@ function zeigeFormular(art, zielId) {
     ${anlage && f.wartung ? `<p class="klein">Wartung für die Anlage „${esc(anlage.name)}“. Mit der Erledigung rückt deren nächster Termin automatisch weiter.</p>` : ''}
     <p class="klein">Ersteller: ${esc(a ? wer(a.erstelltVon) : stand.ich.name)}</p>
     <div class="leiste"><p class="fehler" role="alert"></p><button class="knopf" id="f-los">${a ? 'Änderungen speichern' : 'Aufgabe speichern'}</button></div></form>`;
-  $('#f-wdh').value = wahl; $('#f-einheit').value = w?.einheit || 'wochen';
+  $('#f-wdh').value = wahl; $('#f-einheit').value = w && w.einheit !== 'arbeitstage' ? w.einheit : 'wochen';
   const bw = $('#f-bereich');
   if (bw) { bw.value = a?.bereich || v.bereich || qrOrt?.bereich || ''; bw.onchange = () => f.bereichFest = true; }
   // Teilaufgaben sind selten: Das Feld erscheint erst auf Wunsch (oder wenn es schon welche gibt)
@@ -205,6 +206,10 @@ function zeigeFormular(art, zielId) {
     $('#f-frei').hidden = x !== 'frei'; $('#f-datumtext').textContent = x ? 'Erster Termin' : fahrt || zeit ? 'Termin' : 'Termin (optional)';
     $('#f-zeittext').textContent = fahrt ? 'Uhrzeit der Abholung' : 'Uhrzeit (optional)';
     $('#f-datum').required = !!x || fahrt || !!zeit; $('#f-zeit').required = fahrt; if (x && !$('#f-datum').value) $('#f-datum').value = heute();
+    const h = $('#f-wdhhinweis'), es = stand.einstellungen;
+    h.hidden = x !== 'tage' && x !== 'arbeitstage';
+    h.textContent = x === 'tage' ? 'Jeden Tag, auch an Wochenenden, Feiertagen und freien Tagen.'
+      : `An jedem Arbeitstag. Es entfallen ${[[es.ruheSa, 'Samstage'], [es.ruheSo, 'Sonntage'], [es.ruheFeier, 'Feiertage in Hessen']].filter(t => t[0] !== false).map(t => t[1]).concat('die freien Tage aus den Einstellungen').join(', ').replace(/, ([^,]*)$/, ' und $1')}.`;
   };
   // Zeigt, was an dem Tag schon mit Uhrzeit eingetragen ist, damit sich nichts überschneidet
   const terminHinweis = () => {
@@ -217,7 +222,9 @@ function zeigeFormular(art, zielId) {
   const ruheHinweis = () => {
     const es = stand.einstellungen, d = $('#f-datum').value, z = $('#f-zeit').value, h = $('#f-ruhe'), nur = es.ruhe !== 'nichts', eilt = nur && $('#f-dringend').checked, t = [];
     const w = x => new Date(x + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' }) + ', ' + datumDe_(x), warum = d && frei_(es, d), jetzt = heute(), uhr = uhrJetzt(), ruht = ruht_(es, jetzt, uhr), post = ruht ? naechstePost_(es, jetzt, uhr) : '';
-    if (warum) t.push(`<b>Achtung, kein Arbeitstag:</b> ${esc(w(d))}${w(d).startsWith(warum) ? '' : ' (' + esc(warum) + ')'}. An diesem Tag ${eilt ? 'kommt die Morgenübersicht nicht' : 'kommen keine Benachrichtigungen'}${$('#f-wdh').value ? '. Auch spätere Termine der Serie können auf freie Tage fallen' : ''}.`);
+    const serieArbeit = $('#f-wdh').value === 'arbeitstage';
+    if (warum && serieArbeit) t.push(`<b>Kein Arbeitstag:</b> ${esc(w(d))}${w(d).startsWith(warum) ? '' : ' (' + esc(warum) + ')'}. Die Aufgabe beginnt am ${esc(w(arbeitstagAb_(es, d)))}.`);
+    else if (warum) t.push(`<b>Achtung, kein Arbeitstag:</b> ${esc(w(d))}${w(d).startsWith(warum) ? '' : ' (' + esc(warum) + ')'}. An diesem Tag ${eilt ? 'kommt die Morgenübersicht nicht' : 'kommen keine Benachrichtigungen'}${$('#f-wdh').value ? '. Auch spätere Termine der Serie können auf freie Tage fallen' : ''}.`);
     else if (z && (z < ARBEIT[0] || z >= ARBEIT[1])) t.push(`<b>Achtung:</b> ${esc(z)} Uhr liegt außerhalb der Arbeitszeit (7 bis 19 Uhr).${eilt ? '' : ' Um diese Zeit kommen keine Benachrichtigungen.'}`);
     if (ruht && !eilt) {
       if (d && d >= jetzt && (d < post || (d === post && z && z < ARBEIT[0]))) t.push(`Gerade ist Ruhezeit: Die Nachricht kommt erst am ${esc(w(post))} ab 7 Uhr an, also <b>nach dem Termin</b>. Bitte sag direkt Bescheid${nur ? ' oder hake „Dringend“ an' : ''}.`);
@@ -241,7 +248,11 @@ function zeigeFormular(art, zielId) {
   const abwAnsicht = () => { if ($('#f-abwhinweis')) $('#f-abwhinweis').textContent = abwHinweis($('#f-fuer').value, $('#f-datum').value); };
   if ($('#f-fuer')) $('#f-fuer').onchange = abwAnsicht;
   abwAnsicht();
-  $('#f-wdh').onchange = () => { serie(); ruheHinweis(); }; $('#f-dringend').onchange = ruheHinweis; $('#f-datum').oninput = $('#f-zeit').oninput = () => { serie(); terminHinweis(); ruheHinweis(); abwAnsicht(); };
+  $('#f-wdh').onchange = () => {
+    serie(); const d = $('#f-datum');
+    if ($('#f-wdh').value === 'arbeitstage' && d.value) d.value = arbeitstagAb_(stand.einstellungen, d.value);
+    terminHinweis(); abwAnsicht(); ruheHinweis();
+  }; $('#f-dringend').onchange = ruheHinweis; $('#f-datum').oninput = $('#f-zeit').oninput = () => { serie(); terminHinweis(); ruheHinweis(); abwAnsicht(); };
   $('#f-schnelltag').onclick = e => { const k = e.target.closest('[data-tag]'); if (k) { $('#f-datum').value = terminNr(heute(), 'tage', 1, +k.dataset.tag); $('#f-datum').oninput(); } };
   if ($('#f-fahrt')) $('#f-fahrt').onchange = fahrtAnsicht;
   // Ort erkennen: Stockwerk und Bereich übernehmen, auf schon offene Meldungen hinweisen

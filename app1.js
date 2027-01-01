@@ -241,7 +241,7 @@ const stempel = iso => { const d = new Date(iso); return format('de-DE', DATUM).
 const wer = id => stand.benutzer.find(b => b.id === id)?.name || 'Unbekannt';
 function rhythmus(w) {
   if (!w) return '';
-  if (w.n === 1) return { tage: 'täglich', wochen: 'wöchentlich', monate: 'monatlich' }[w.einheit];
+  if (w.n === 1) return { tage: 'täglich', wochen: 'wöchentlich', monate: 'monatlich', arbeitstage: 'arbeitstäglich' }[w.einheit];
   return 'alle ' + w.n + ' ' + { tage: 'Tage', wochen: 'Wochen', monate: 'Monate' }[w.einheit];
 }
 function termin(a) {
