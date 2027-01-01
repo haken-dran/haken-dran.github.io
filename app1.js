@@ -141,13 +141,21 @@ function pruefeTermine() {
   if (!stand || standby || document.hidden || istExtern() || $('#arbeit').hidden) return;
   const h = heute(), l = stand.aufgaben.filter(a => terminSpaet(a, h, uhrJetzt())), k = a => a.id + ' ' + a.faellig + ' ' + a.uhrzeit, jetzt = l.map(k).join();
   if (jetzt !== spaetStand) { spaetStand = jetzt; zeichneListe(); }
-  const war = lager.hole('spaet', []), neu = l.filter(a => a.faellig === h && (zustaendig(a) || a.erstelltVon === stand.ich.id) && !war.includes(k(a)));
+  const war = lager.hole('spaet', []), neu = l.filter(a => a.faellig === h && (zustaendig(a) || a.erstelltVon === stand.ich.id) && !war.includes(k(a))
+    && !(ruht_(stand.einstellungen, h, uhrJetzt()) && (stand.einstellungen.ruhe === 'nichts' || !a.dringend))); // in der Ruhezeit still
   if (!neu.length || (stand.ich.ohnePush || []).includes('fristen')) return;
   if (navigator.vibrate && !navigator.vibrate(5000)) return;
   lager.setze('spaet', war.concat(neu.map(k)).slice(-50));
   melde(neu.length === 1 ? `Überfällig: ${neu[0].titel}, ${neu[0].uhrzeit} Uhr` : `${neu.length} Termine sind überfällig.`);
 }
 setInterval(pruefeTermine, 15000);
+// Wer die App öffnet, hat den Hinweis gesehen: Nachricht und rote Zahl am Symbol verschwinden
+async function hinweiseWeg() {
+  if (document.hidden) return;
+  try { await navigator.clearAppBadge?.(); } catch {}
+  try { const r = await navigator.serviceWorker?.getRegistration(); for (const n of await r?.getNotifications() || []) n.close(); } catch {}
+}
+document.addEventListener('visibilitychange', hinweiseWeg); addEventListener('focus', hinweiseWeg); hinweiseWeg();
 document.addEventListener('visibilitychange', abgleich);
 addEventListener('online', abgleich);
 

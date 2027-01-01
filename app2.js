@@ -178,6 +178,7 @@ function zeigeFormular(art, zielId) {
     <label><span id="f-zeittext">Uhrzeit (optional)</span><input id="f-zeit" type="time" value="${esc(a?.uhrzeit)}"></label></div>
     <div class="schnelltag" id="f-schnelltag" role="group" aria-label="Termin schnell wählen"><button type="button" class="zweit" data-tag="0">Heute</button><button type="button" class="zweit" data-tag="1">Morgen</button><button type="button" class="zweit" data-tag="7">In einer Woche</button></div>
     <p class="klein" id="f-terminhinweis" aria-live="polite" style="margin-top:-8px" hidden></p>
+    <p class="achtung" id="f-ruhe" role="status" hidden></p>
     <label>Wiederholung<select id="f-wdh"><option value="">Einmalig</option><option value="wochen">Wöchentlich</option><option value="monate">Monatlich</option><option value="frei">Eigener Zeitraum</option></select></label>
     <div class="serie" id="f-frei"><span>Alle</span><input id="f-n" type="number" inputmode="numeric" min="1" max="365" aria-label="Anzahl" value="${w?.n || 2}"><select id="f-einheit" aria-label="Einheit"><option value="tage">Tage</option><option value="wochen">Wochen</option><option value="monate">Monate</option></select></div>
     ${stoer ? '' : `<button type="button" class="linkknopf" id="f-teilauf" style="justify-self:start;margin:-8px 0">+ Teilaufgaben zum Abhaken</button>
@@ -212,6 +213,18 @@ function zeigeFormular(art, zielId) {
     h.hidden = !da.length || !(istFahrt() || $('#f-zeit').value);
     h.textContent = 'An diesem Tag schon eingetragen: ' + da.slice(0, 6).map(x => x.uhrzeit + ' Uhr ' + (x.art === 'fahrt' ? 'Fahrdienst' : x.titel)).join(', ');
   };
+  // Warnt, wenn der Termin auf einen freien Tag oder außerhalb der Arbeitszeit fällt, und sagt in der Ruhezeit, wann die Nachricht ankommt
+  const ruheHinweis = () => {
+    const es = stand.einstellungen, d = $('#f-datum').value, z = $('#f-zeit').value, h = $('#f-ruhe'), nur = es.ruhe !== 'nichts', eilt = nur && $('#f-dringend').checked, t = [];
+    const w = x => new Date(x + 'T12:00:00Z').toLocaleDateString('de-DE', { weekday: 'long', timeZone: 'UTC' }) + ', ' + datumDe_(x), warum = d && frei_(es, d), jetzt = heute(), uhr = uhrJetzt(), ruht = ruht_(es, jetzt, uhr), post = ruht ? naechstePost_(es, jetzt, uhr) : '';
+    if (warum) t.push(`<b>Achtung, kein Arbeitstag:</b> ${esc(w(d))}${w(d).startsWith(warum) ? '' : ' (' + esc(warum) + ')'}. An diesem Tag ${eilt ? 'kommt die Morgenübersicht nicht' : 'kommen keine Benachrichtigungen'}${$('#f-wdh').value ? '. Auch spätere Termine der Serie können auf freie Tage fallen' : ''}.`);
+    else if (z && (z < ARBEIT[0] || z >= ARBEIT[1])) t.push(`<b>Achtung:</b> ${esc(z)} Uhr liegt außerhalb der Arbeitszeit (7 bis 19 Uhr).${eilt ? '' : ' Um diese Zeit kommen keine Benachrichtigungen.'}`);
+    if (ruht && !eilt) {
+      if (d && d >= jetzt && (d < post || (d === post && z && z < ARBEIT[0]))) t.push(`Gerade ist Ruhezeit: Die Nachricht kommt erst am ${esc(w(post))} ab 7 Uhr an, also <b>nach dem Termin</b>. Bitte sag direkt Bescheid${nur ? ' oder hake „Dringend“ an' : ''}.`);
+      else t.push(`Gerade ist Ruhezeit. Die Nachricht kommt am ${esc(w(post))} ab 7 Uhr an${nur ? ', mit „Dringend“ sofort' : ', auch wenn es dringend ist. Bei Gefahr bitte anrufen'}.`);
+    }
+    h.hidden = !t.length; if (h.innerHTML !== t.join('<br>')) h.innerHTML = t.join('<br>');
+  };
   const fahrtAnsicht = () => {
     const fahrt = istFahrt(), aus = (sel, weg) => { const e = $(sel); if (e) e.hidden = weg; };
     aus('#f-fahrtfeld', !fahrt); aus('#f-ortfeld', fahrt); aus('#f-rundwahl', fahrt);
@@ -223,12 +236,12 @@ function zeigeFormular(art, zielId) {
     $('#f-titeltext').textContent = fahrt ? 'Bezeichnung (optional)' : stoer ? 'Was ist das Problem?' : 'Was ist zu tun?';
     if (mitFahrt) $('#f-kopf').textContent = a ? (fahrt ? 'Fahrdienst bearbeiten' : 'Aufgabe bearbeiten') : fahrt ? 'Fahrdienst eintragen' : 'Aufgabe eintragen';
     if (!a && !$('#f-los').disabled) $('#f-los').textContent = fahrt ? 'Fahrdienst speichern' : 'Aufgabe speichern';
-    serie(); terminHinweis();
+    serie(); terminHinweis(); ruheHinweis();
   };
   const abwAnsicht = () => { if ($('#f-abwhinweis')) $('#f-abwhinweis').textContent = abwHinweis($('#f-fuer').value, $('#f-datum').value); };
   if ($('#f-fuer')) $('#f-fuer').onchange = abwAnsicht;
   abwAnsicht();
-  $('#f-wdh').onchange = serie; $('#f-datum').oninput = $('#f-zeit').oninput = () => { serie(); terminHinweis(); abwAnsicht(); };
+  $('#f-wdh').onchange = () => { serie(); ruheHinweis(); }; $('#f-dringend').onchange = ruheHinweis; $('#f-datum').oninput = $('#f-zeit').oninput = () => { serie(); terminHinweis(); ruheHinweis(); abwAnsicht(); };
   $('#f-schnelltag').onclick = e => { const k = e.target.closest('[data-tag]'); if (k) { $('#f-datum').value = terminNr(heute(), 'tage', 1, +k.dataset.tag); $('#f-datum').oninput(); } };
   if ($('#f-fahrt')) $('#f-fahrt').onchange = fahrtAnsicht;
   // Ort erkennen: Stockwerk und Bereich übernehmen, auf schon offene Meldungen hinweisen
@@ -297,7 +310,7 @@ function diktiere(knopf, ortHinweis) {
     if (!t || !$('#f-text')) return;
     $('#f-text').value = ($('#f-text').value ? $('#f-text').value + ' ' : '') + t;
     if (!$('#f-titel').value) { const satz = t.split(/[.!?]/)[0].trim(); $('#f-titel').value = (satz.length > 70 ? satz.slice(0, 70).replace(/\s+\S*$/, '') : satz).replace(/^./, c => c.toUpperCase()); }
-    if (/\b(dringend|sofort|eilig|gefahr|notfall)\b/i.test(t)) $('#f-dringend').checked = true;
+    if (/\b(dringend|sofort|eilig|gefahr|notfall)\b/i.test(t)) { $('#f-dringend').checked = true; ruheHinweis(); }
     if (!$('#f-ort').value) {
       const o = stand.orte.filter(x => t.toLowerCase().includes(x.name.toLowerCase())).sort((x, y) => y.name.length - x.name.length)[0];
       if (o) { $('#f-ort').value = o.name; ortHinweis(); }

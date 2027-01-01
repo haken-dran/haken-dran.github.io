@@ -134,7 +134,10 @@ async function istSpaet() {
     return r.spaet === true;
   } catch { return false; }
 }
+// Rote Zahl am App-Symbol: Android zeigt sie von selbst, auf iPhone, iPad und PC muss die App sie setzen
+const zahl = an => { try { const p = an ? self.navigator.setAppBadge?.(1) : self.navigator.clearAppBadge?.(); return Promise.resolve(p).catch(() => {}); } catch { return Promise.resolve(); } };
 self.addEventListener('push', e => e.waitUntil((async () => {
+  await zahl(true);
   const n = await appName(), bild = { icon: 'icon-192.png', badge: 'icon-192.png' };
   if (!await istSpaet()) return self.registration.showNotification(n, { ...bild, body: 'Es gibt etwas Neues für Dich. Zum Ansehen antippen.', tag: 'hausmeister' });
   // Android bestimmt das Vibrationsmuster selbst. Damit es rund fünf Sekunden lang spürbar bleibt, meldet sich dieselbe Nachricht dreimal.
@@ -147,6 +150,6 @@ self.addEventListener('push', e => e.waitUntil((async () => {
   }
 })()));
 self.addEventListener('notificationclick', e => {
-  e.notification.close();
+  e.notification.close(); e.waitUntil(zahl(false));
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => l.length ? l[0].focus() : self.clients.openWindow('./')));
 });

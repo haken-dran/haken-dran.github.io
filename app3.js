@@ -234,11 +234,19 @@ function zeigeEinstellungen() {
     <h3 class="abschnitt" style="margin-top:6px">Benachrichtigungen</h3>
     <label>Hausmeister benachrichtigen<small>Gilt für Meldungen ohne eigene Zuweisung. Wem eine Aufgabe zugewiesen wird, der erfährt es unabhängig davon. Was jeder Einzelne per E-Mail oder Push bekommt, steht beim Benutzer.</small><select id="es-neu"><option value="alle">Bei jeder neuen Meldung</option><option value="dringend">Nur bei dringenden Meldungen</option></select></label>
     <label class="schalter"><input type="checkbox" id="es-morgens" ${es.morgens === false ? '' : 'checked'}>Morgenübersicht für alle, die Aufgaben erledigen</label>
-    <p class="klein" style="margin-top:-10px">Montags bis freitags am Morgen, wenn heute etwas fällig, überfällig oder dringend ist. Jeder bekommt nur die eigenen Aufgaben, auch die ohne Termin. Alles, was morgens kommt, steht je Person in einer einzigen E-Mail.</p>
+    <p class="klein" style="margin-top:-10px">An Arbeitstagen am Morgen, wenn heute etwas fällig, überfällig oder dringend ist. Jeder bekommt nur die eigenen Aufgaben, auch die ohne Termin. Alles, was morgens kommt, steht je Person in einer einzigen E-Mail.</p>
     <label class="schalter"><input type="checkbox" id="es-erinnern" ${es.erinnern === false ? '' : 'checked'}>An Fristen erinnern</label>
     <p class="klein" style="margin-top:-10px">Die Morgenübersicht nennt, was am nächsten Tag fällig wird. Wird eine Aufgabe überfällig, erfährt es einmal, wer sie eingetragen hat. Ist ein Termin mit Uhrzeit 15 Minuten vorbei, geht zusätzlich eine Push-Nachricht an die Zuständigen und an den Ersteller.</p>
     <label class="schalter"><input type="checkbox" id="es-mail" ${es.tagesmail === false ? '' : 'checked'}>Für Administratoren: was liegen bleibt</label>
     <p class="klein" style="margin-top:-10px">Steht in derselben E-Mail am Morgen, wenn Aufgaben seit mindestens drei Tagen überfällig sind oder eine Wartung ansteht.</p>
+    <h3 class="abschnitt" id="es-ruhezeit" style="margin-top:6px">Ruhezeit</h3>
+    <p class="klein">Gilt für alle. An Ruhetagen und an Arbeitstagen vor 7 und nach 19 Uhr werden E-Mails und Push-Nachrichten aufgehoben. Sie kommen am nächsten Arbeitstag gesammelt mit der Morgenübersicht.</p>
+    <label class="schalter"><input type="checkbox" id="es-sa" ${es.ruheSa === false ? '' : 'checked'}>Samstag</label>
+    <label class="schalter"><input type="checkbox" id="es-so" ${es.ruheSo === false ? '' : 'checked'}>Sonntag</label>
+    <label class="schalter"><input type="checkbox" id="es-feier" ${es.ruheFeier === false ? '' : 'checked'}>Gesetzliche Feiertage in Hessen</label>
+    <label>Weitere freie Tage<small>Einer je Zeile, ein Name dahinter ist möglich. Ohne Jahr gilt der Tag jedes Jahr.</small><textarea id="es-frei" style="min-height:96px" placeholder="24.12. Heiligabend&#10;27.12.2027 - 31.12.2027 Betriebsferien">${esc((es.freieTage || []).join('\n'))}</textarea></label>
+    <label>In der Ruhezeit<select id="es-ruhe"><option value="dringend">Nur dringende Meldungen sofort</option><option value="nichts">Keine Meldungen</option></select></label>
+    <p class="klein" id="es-ruhetext" style="margin-top:-10px"></p>
     <h3 class="abschnitt" style="margin-top:6px">Stand-by</h3>
     <label>App sperren nach<small>Gerechnet ab der letzten Bedienung, auf allen Geräten. Danach entsperrt man mit der PIN oder, wo eingerichtet, mit Fingerabdruck oder Gesicht.</small><select id="es-sperre"><option value="0">0 Minuten (ausgeschaltet)</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option></select></label>
     <p class="klein" id="es-ohne" style="margin-top:-10px" hidden><b>Achtung:</b> Die App bleibt dann auf allen Geräten offen, bis sich jemand abmeldet. Auf einem gemeinsamen Gerät arbeitet jeder unter dem Namen des zuletzt Angemeldeten.</p>
@@ -251,11 +259,13 @@ function zeigeEinstellungen() {
     <p class="fehler" role="alert"></p><button class="knopf" style="justify-self:start">Speichern</button></form>
     ${DEMO ? '' : `<section class="abschnitt"><h3>Sicherungskopie</h3><p class="klein">Einmal pro Woche legt der Server eine Kopie aller Daten in Google Drive ab, im Ordner „Haken dran Sicherungen“. Die letzten acht bleiben erhalten. ${sich ? 'Letzte Kopie: ' + esc(tag(sich)) + '.' : 'Noch keine Kopie vorhanden, die erste entsteht am nächsten Morgen.'}</p></section>`}`;
   $('#es-neu').value = es.neuMeldung === 'dringend' ? 'dringend' : 'alle'; $('#es-fahrt').value = String(es.fahrtLoeschen || 0); $('#es-sperre').value = String(sperrMin()); ($('#es-sperre').onchange = () => $('#es-ohne').hidden = $('#es-sperre').value !== '0')();
+  $('#es-ruhe').value = es.ruhe === 'nichts' ? 'nichts' : 'dringend';
+  ($('#es-ruhe').onchange = () => $('#es-ruhetext').innerHTML = $('#es-ruhe').value === 'nichts' ? '<b>Achtung:</b> Auch ein Wasserschaden am Samstag wird dann erst am nächsten Arbeitstag gemeldet.' : 'Sofort kommt alles, was zu einer als „Dringend“ markierten Aufgabe gehört.')();
   $('#einstform').onsubmit = async e => {
     e.preventDefault(); const k = e.submitter, f = $('#einstform .fehler'); f.textContent = ''; arbeite(k);
     try {
       await api('einstellungenSpeichern', { bereiche: $('#es-bereiche').value.split('\n'), schnell: $('#es-schnell').value.split('\n'), tagesmail: $('#es-mail').checked,
-        morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value, erinnern: $('#es-erinnern').checked, sperreNach: +$('#es-sperre').value, appName: $('#es-name').value });
+        morgens: $('#es-morgens').checked, neuMeldung: $('#es-neu').value, qrText: $('#es-qrtext').value, qrZusatz: $('#es-qrzusatz').value, fahrtLoeschen: +$('#es-fahrt').value, erinnern: $('#es-erinnern').checked, ruheSa: $('#es-sa').checked, ruheSo: $('#es-so').checked, ruheFeier: $('#es-feier').checked, freieTage: $('#es-frei').value.split('\n'), ruhe: $('#es-ruhe').value, sperreNach: +$('#es-sperre').value, appName: $('#es-name').value });
       melde('Einstellungen gespeichert.'); if (sicht === 'einstellungen') zeigeEinstellungen();
     } catch (x) { f.textContent = x.message; arbeite(k, false); }
   };
