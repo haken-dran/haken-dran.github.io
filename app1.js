@@ -825,12 +825,15 @@ function zeichneListe() {
   bw.hidden = !bereiche.length; bw.value = bereich;
   // Administratoren können die Liste auf eine zuständige Person einschränken ("-" steht für den Hausmeister)
   const pw = $('#personwahl'), wem = [...new Set(stand.aufgaben.map(a => a.fuer).filter(Boolean).concat(leute().map(b => b.id)))].map(id => [id, wer(id)]).sort((x, y) => x[1].localeCompare(y[1], 'de'));
-  const pwahl = '<option value="">Alle Personen</option><option value="-">Hausmeister</option>' + wem.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  const pwahl = '<option value="">Alle Personen</option><option value="-"></option>' + wem.map(([id]) => `<option value="${esc(id)}"></option>`).join('');
   if (!admin || !wem.length || (person && person !== '-' && !wem.some(x => x[0] === person))) person = '';
   if (pw.dataset.stand !== pwahl) { pw.innerHTML = pwahl; pw.dataset.stand = pwahl; }
   pw.hidden = !admin || !wem.length || (filter === 'meine' && !nurUngelesen); pw.value = person; // „Für mich“ ist schon auf eine Person beschränkt
   // Zahlen an den Filtern: was heute ansteht, was bei mir liegt, was insgesamt offen ist (jeweils im gewählten Bereich)
   const imBereich = offen.filter(a => !bereich || a.bereich === bereich), basis = imBereich.filter(a => !person || (a.fuer || '-') === person), eigene = imBereich.filter(zustaendig);
+  // Hinter jedem Namen die Zahl der offenen Aufgaben: genau so viele zeigt „Alle offenen“ nach der Auswahl. Nur den Text ändern, damit eine aufgeklappte Auswahl offen bleibt.
+  const jePerson = {}; imBereich.forEach(a => jePerson[a.fuer || '-'] = (jePerson[a.fuer || '-'] || 0) + 1);
+  [...pw.options].slice(1).forEach(o => { const t = `${o.value === '-' ? 'Hausmeister' : wer(o.value)} (${jePerson[o.value] || 0})`; if (o.textContent !== t) o.textContent = t; });
   const zahl = { offen: basis.length, meine: eigene.length, von: basis.filter(a => a.erstelltVon === stand.ich.id).length, tag: (admin ? basis : eigene).filter(a => (a.faellig && a.faellig <= h) || a.dringend || a.zustand === 'arbeit' || a.zustand === 'extern').length };
   document.querySelectorAll('[data-filter]').forEach(k => {
     const f = k.dataset.filter, inhalt = FILTER[f] + (zahl[f] ? `<span class="zahl">${zahl[f]}</span>` : '');
