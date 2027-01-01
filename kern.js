@@ -96,8 +96,10 @@ function terminNr(start, einheit, n, k) {
   }
   return d.getUTCFullYear() + '-' + zwei_(d.getUTCMonth() + 1) + '-' + zwei_(d.getUTCDate());
 }
-function naechsterTermin(a, heute) {
+/* „arbeitstage“: jeder Tag mit Betrieb. Ruhetage, Feiertage und freie Tage aus den Einstellungen fallen aus. */
+function naechsterTermin(a, heute, es) {
   var nach = a.faellig > heute ? a.faellig : heute, k = 1, t;
+  if (a.wiederholung.einheit === 'arbeitstage') return arbeitstagAb_(es, terminNr(nach, 'tage', 1, 1));
   while ((t = terminNr(a.serienstart, a.wiederholung.einheit, a.wiederholung.n, k)) <= nach) k++;
   return t;
 }
@@ -521,8 +523,9 @@ var AKTIONEN = {
     }
     if (e.wiederholung) {
       w = { n: Math.floor(Number(e.wiederholung.n)), einheit: String(e.wiederholung.einheit) };
-      pruefe(w.n >= 1 && w.n <= 365 && ['tage', 'wochen', 'monate'].indexOf(w.einheit) >= 0, 'Der Zeitraum ist ungültig.');
+      pruefe(w.n >= 1 && w.n <= 365 && ['tage', 'wochen', 'monate', 'arbeitstage'].indexOf(w.einheit) >= 0, 'Der Zeitraum ist ungültig.');
       pruefe(faellig, 'Für eine wiederkehrende Aufgabe fehlt der erste Termin.');
+      if (w.einheit === 'arbeitstage') { w.n = 1; faellig = arbeitstagAb_(einstellungen_(db), faellig); } // beginnt am ersten Arbeitstag
     }
     var punkte = liste_(e.punkte, 40, 200);
     pruefe(!Array.isArray(e.teile) || liste_(e.teile, 99, 120).length <= MAX_TEILE, 'Höchstens ' + MAX_TEILE + ' Teilaufgaben.');
@@ -644,7 +647,7 @@ var AKTIONEN = {
       ['erledigtNotiz', 'teilGrund', 'erledigtFotos', 'ergebnis', 'zustand', 'zustandText', 'externBis', 'externName', 'externNotiz', 'externGrund', 'externAm', 'externFotos', 'gesehenAm', 'gesehenVon', 'gemahnt', 'spaetGemeldet']
         .forEach(function (k) { delete f[k]; });
       f.teile = (f.teile || []).map(function (x) { return { t: x.t, ok: false, am: '', von: '' }; });
-      f.id = db.zufall(); f.faellig = naechsterTermin(a, heute);
+      f.id = db.zufall(); f.faellig = naechsterTermin(a, heute, einstellungen_(db));
       f.erstelltAm = f.geaendertAm = jetzt; f.folge = '';
       db.setze('Aufgaben', f);
       a.folge = f.id;
@@ -859,6 +862,12 @@ var AKTIONEN = {
     }
     if (req.appName !== undefined) e.appName = text_(req.appName, 30) || STANDARD.appName;
     db.setze('Einstellungen', e);
+    // Kommen freie Tage dazu, rücken arbeitstägliche Aufgaben, die darauf fallen, auf den nächsten Arbeitstag
+    var heute = db.heute(), jetzt = db.jetzt();
+    db.alle('Aufgaben').forEach(function (a) {
+      if (a.status !== 'offen' || !a.wiederholung || a.wiederholung.einheit !== 'arbeitstage' || a.faellig < heute || !frei_(e, a.faellig)) return;
+      a.faellig = a.serienstart = arbeitstagAb_(e, a.faellig); a.geaendertAm = jetzt; db.setze('Aufgaben', a);
+    });
   },
 
   pushAn: function (req, db, ich) {
