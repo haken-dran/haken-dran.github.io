@@ -244,7 +244,7 @@ function zeigeEinstellungen() {
     <label class="schalter"><input type="checkbox" id="es-sa" ${es.ruheSa === false ? '' : 'checked'}>Samstag</label>
     <label class="schalter"><input type="checkbox" id="es-so" ${es.ruheSo === false ? '' : 'checked'}>Sonntag</label>
     <label class="schalter"><input type="checkbox" id="es-feier" ${es.ruheFeier === false ? '' : 'checked'}>Gesetzliche Feiertage in Hessen</label>
-    <label>Weitere freie Tage<small>Einer je Zeile, ein Name dahinter ist möglich. Ohne Jahr gilt der Tag jedes Jahr.</small><textarea id="es-frei" style="min-height:96px" placeholder="24.12. Heiligabend&#10;27.12.2027 - 31.12.2027 Betriebsferien">${esc((es.freieTage || []).join('\n'))}</textarea></label>
+    <label>Weitere freie Tage<small>Hier eintragen, einer je Zeile. Ein Name dahinter ist möglich. Ohne Jahr gilt der Tag jedes Jahr.<br>Beispiele: 24.12. Heiligabend<br>27.12.2027 - 31.12.2027 Betriebsferien</small><textarea id="es-frei" style="min-height:96px">${esc((es.freieTage || []).join('\n'))}</textarea></label>
     <label>In der Ruhezeit<select id="es-ruhe"><option value="dringend">Nur dringende Meldungen sofort</option><option value="nichts">Keine Meldungen</option></select></label>
     <p class="klein" id="es-ruhetext" style="margin-top:-10px"></p>
     <h3 class="abschnitt" style="margin-top:6px">Stand-by</h3>

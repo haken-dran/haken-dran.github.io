@@ -51,7 +51,7 @@ button.arbeitet.mittext::after{position:static;margin:0}
 input:not([type=checkbox],[type=radio]),textarea,select{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--rand);border-radius:10px;background:var(--bg);transition:border-color .12s,box-shadow .12s}
 input:not([type=checkbox],[type=radio]):focus-visible,textarea:focus-visible,select:focus-visible{outline:0;border-color:var(--fokus);box-shadow:0 0 0 3px var(--hof)}
 textarea{min-height:92px;resize:vertical}
-::placeholder{color:var(--matt);opacity:1}
+::placeholder{color:var(--matt);opacity:1;font-weight:400}
 form{display:grid;gap:18px}label,.feld{display:grid;gap:6px;font-weight:600}label small,.klein{font-weight:400;font-size:14px;color:var(--matt)}
 .fehler{color:var(--rot);font-weight:600}.fehler:empty{display:none}
 .zwei{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px 12px;align-items:end}
