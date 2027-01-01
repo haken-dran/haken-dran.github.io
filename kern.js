@@ -15,6 +15,9 @@ var STANDARD = {
   fahrtLoeschen: 0,     // Angaben zu Fahrdiensten so viele Tage nach der Erledigung löschen (0 = behalten)
   erinnern: true,       // an Fristen erinnern: vorab die Zuständigen, bei Überfälligkeit den Auftraggeber
   sperreNach: 15,       // nach so vielen Minuten ohne Bedienung geht die App in den Stand-by, 0 = nie
+  ruheSa: true, ruheSo: true, ruheFeier: true, // Ruhetage: An ihnen und außerhalb der Arbeitszeit ruhen Nachrichten bis zum nächsten Arbeitstag
+  freieTage: [],        // weitere freie Tage, z. B. „24.12. Heiligabend“ (jedes Jahr) oder „27.12.2027 - 31.12.2027 Betriebsferien“
+  ruhe: 'dringend',     // in der Ruhezeit: nur Dringendes melden ('dringend') oder nichts ('nichts')
   appName: 'Haken dran' // Name im Kopf der App, auf Zetteln und in Nachrichten
 };
 var MAX_TEILE = 30;
@@ -112,7 +115,7 @@ function jpegs_(liste, max) {
 }
 /* Einstellungen des Hauses. Was eine ältere Fassung noch nicht gespeichert hat, kommt aus STANDARD. */
 function einstellungen_(db) {
-  var e = db.alle('Einstellungen').filter(function (x) { return x.id !== 'weg'; })[0] || {}, o = { id: 'haus' }; // „weg“ ist die Liste gelöschter Aufgaben
+  var e = db.alle('Einstellungen').filter(function (x) { return x.id !== 'weg' && x.id.indexOf('post-') !== 0; })[0] || {}, o = { id: 'haus' }; // „weg“ ist die Liste gelöschter Aufgaben, „post-“ sind aufgeschobene Nachrichten
   Object.keys(STANDARD).forEach(function (k) { o[k] = e[k] === undefined ? STANDARD[k] : e[k]; });
   if (o.appName === 'Hausmeister') o.appName = STANDARD.appName; // so hieß die App bis Beta 23
   return o;
@@ -135,9 +138,89 @@ function rolle_(db, rollen) {
 /* E-Mail und Push an die genannten Benutzer, nie an den Auslöser selbst */
 function benachrichtige_(db, ids, betreff, text, aufgabeId, ausser, art) {
   var ziel = db.alle('Benutzer').filter(function (b) { return b.aktiv && b.id !== ausser && ids.indexOf(b.id) >= 0; });
+  if (ziel.length && wartet_(db, aufgabeId)) { // Ruhezeit: für den nächsten Arbeitstag aufheben, je Empfänger eine Zeile
+    ziel.forEach(function (b) {
+      var mail = !!b.email && will_(b, art, 'ohneMail'), push = will_(b, art, 'ohnePush');
+      if (mail || push) db.setze('Einstellungen', { id: 'post-' + db.zufall(), an: b.id, betreff: betreff, text: text, aufgabe: aufgabeId || '', von: ausser || '', art: art, mail: mail, push: push, am: db.jetzt() });
+    });
+    return;
+  }
   ziel.forEach(function (b) { if (b.email && will_(b, art, 'ohneMail')) sende_(db, b.email, betreff, text, aufgabeId); });
   ziel = ziel.filter(function (b) { return will_(b, art, 'ohnePush'); });
   if (ziel.length) db.push(ziel.map(function (b) { return b.id; }));
+}
+/* ---------- Arbeitstage und Ruhezeit ---------- */
+var ARBEIT = ['07:00', '19:00'];
+/* Gesetzliche Feiertage in Hessen (§ 1 HFeiertagsG und Tag der Deutschen Einheit) */
+function feiertag_(tag) {
+  var fest = { '01-01': 'Neujahr', '05-01': 'Tag der Arbeit', '10-03': 'Tag der Deutschen Einheit', '12-25': '1. Weihnachtstag', '12-26': '2. Weihnachtstag' }[tag.slice(5)];
+  if (fest) return fest;
+  var j = Number(tag.slice(0, 4)), a = j % 19, b = Math.floor(j / 100), c = j % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  var l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+  var ostern = j + '-' + zwei_(Math.floor(n / 31)) + '-' + zwei_(n % 31 + 1);
+  var um = { '-2': 'Karfreitag', '1': 'Ostermontag', '39': 'Christi Himmelfahrt', '50': 'Pfingstmontag', '60': 'Fronleichnam' };
+  return um[Math.round((Date.parse(tag) - Date.parse(ostern)) / 864e5)] || '';
+}
+/* Liest einen weiteren freien Tag: „24.12.“, „24.12.2027“ oder „27.12.2027 - 31.12.2027“, dahinter wahlweise ein Name */
+function freierTag_(zeile) {
+  var D = '(\\d{1,2})\\.\\s?(\\d{1,2})\\.\\s?(\\d{4})?', m = new RegExp('^' + D + '(?:\\s*(?:-|–|bis)\\s*' + D + ')?\\s*[-–:,]?\\s*(\\D.*)?$').exec(String(zeile).trim());
+  if (!m) return null;
+  var j1 = m[3] || m[6] || '', j2 = m[4] ? m[6] || m[3] || '' : j1;
+  if (m[4] && m[3] && !m[6] && zwei_(+m[5]) + zwei_(+m[4]) < zwei_(+m[2]) + zwei_(+m[1])) j2 = String(Number(m[3]) + 1); // 24.12.2027 - 02.01.
+  var t1 = zwei_(+m[2]) + '-' + zwei_(+m[1]), t2 = m[4] ? zwei_(+m[5]) + '-' + zwei_(+m[4]) : t1;
+  if (!istDatum((j1 || '2024') + '-' + t1) || !istDatum((j2 || '2024') + '-' + t2) || (j1 && j1 + t1 > j2 + t2)) return null;
+  return { jahr: !!j1, von: j1 ? j1 + '-' + t1 : t1, bis: j1 ? j2 + '-' + t2 : t2, name: text_(m[7], 40) };
+}
+/* Warum ist an dem Tag frei? Leer, wenn es ein Arbeitstag ist. */
+function frei_(es, tag) {
+  var w = new Date(tag + 'T12:00:00Z').getUTCDay(), f = es.ruheFeier !== false ? feiertag_(tag) : '';
+  if (f) return f;
+  var t = (es.freieTage || []).map(freierTag_).filter(function (x) {
+    var k = tag.slice(5);
+    return x && (x.jahr ? tag >= x.von && tag <= x.bis : x.von <= x.bis ? k >= x.von && k <= x.bis : k >= x.von || k <= x.bis);
+  })[0];
+  if (t) return t.name || 'freier Tag';
+  return w === 6 && es.ruheSa !== false ? 'Samstag' : w === 0 && es.ruheSo !== false ? 'Sonntag' : '';
+}
+function arbeitstagAb_(es, tag) { for (var i = 0; i < 400 && frei_(es, tag); i++) tag = terminNr(tag, 'tage', 1, 1); return tag; }
+function ruht_(es, tag, uhr) { return uhr < ARBEIT[0] || uhr >= ARBEIT[1] || !!frei_(es, tag); }
+/* An welchem Tag kommt an, was jetzt aufgeschoben wird? */
+function naechstePost_(es, tag, uhr) { return arbeitstagAb_(es, uhr < ARBEIT[0] ? tag : terminNr(tag, 'tage', 1, 1)); }
+function wartet_(db, aufgabeId) {
+  if (!db.uhr) return false; // Demo
+  var es = einstellungen_(db);
+  if (!ruht_(es, db.heute(), db.uhr())) return false;
+  return es.ruhe === 'nichts' || !aufgabeId || !db.alle('Aufgaben').some(function (a) { return a.id === aufgabeId && a.dringend; });
+}
+/* Holt die aufgeschobenen Nachrichten in die Morgenpost. Was sich inzwischen erledigt hat, entfällt. */
+function aufgeschoben_(db, d, post) {
+  return db.sperre(function () {
+    var alle = db.alle('Einstellungen').filter(function (x) { return x.id.indexOf('post-') === 0; }), weg = {}, auf = {}, je = {};
+    if (!alle.length) return 0;
+    var fragen = db.alle('Rueckfragen');
+    db.alle('Aufgaben').forEach(function (a) { auf[a.id] = a; });
+    alle.forEach(function (x) {
+      weg[x.id] = 1;
+      if (x.aufgabe && !auf[x.aufgabe]) return;
+      if (x.art === 'aufgaben' && x.aufgabe && auf[x.aufgabe].status !== 'offen') return;
+      if (x.art === 'fragen' && !fragen.some(function (n) { return n.aufgabe === x.aufgabe && (n.an || []).indexOf(x.an) >= 0 && !(n.gelesen || {})[x.an]; })) return;
+      (je[x.an] = je[x.an] || []).push(x);
+    });
+    db.alle('Benutzer').forEach(function (b) {
+      var l = je[b.id], mit = (l || []).filter(function (x) { return x.mail; });
+      if (!l || !b.aktiv) return;
+      var p = post[b.id] = post[b.id] || { mail: [], push: false, ids: {} };
+      if (l.some(function (x) { return x.push; })) p.push = true;
+      if (mit.length && b.email) p.mail.push({ betreff: mit.length === 1 ? (p.mail.length ? '1 neue Nachricht' : mit[0].betreff) : mit.length + ' neue Nachrichten', ids: mit.length === 1 && mit[0].aufgabe ? [mit[0].aufgabe] : [],
+        text: 'In der Ruhezeit eingegangen (' + mit.length + '):\n\n' + mit.map(function (x) { return x.betreff + ' (' + d(db.tag(x.am)) + ')\n' + x.text.replace(/\n\n+/g, '\n'); }).join('\n\n') });
+    });
+    db.loescheViele('Einstellungen', weg);
+    return alle.length;
+  });
+}
+/* Eine geänderte oder gelöschte Rückfrage darf nicht mit dem alten Text nachkommen */
+function postWeg_(db, aufgabeId, von, text) {
+  db.alle('Einstellungen').forEach(function (x) { if (x.id.indexOf('post-') === 0 && x.art === 'fragen' && x.aufgabe === aufgabeId && x.von === von && x.text.indexOf(text) >= 0) db.loesche('Einstellungen', x.id); });
 }
 /* Welche Nachrichten jemand bekommt: Gespeichert ist nur, was abgewählt wurde, getrennt nach E-Mail und Push. Ohne Angabe kommt alles.
    E-Mails zu „PIN vergessen“ gehören nicht dazu, sie kommen immer. */
@@ -670,6 +753,7 @@ var AKTIONEN = {
     var n = eigeneFrage_(req, db, ich), a = finde_(db, 'Aufgaben', n.aufgabe), t = text_(req.text, 1000);
     pruefe(t, 'Bitte einen Text eingeben.');
     if (t === n.text) return { still: true };
+    postWeg_(db, a.id, ich.id, a.art === 'fahrt' ? '' : n.text);
     n.text = t; n.geaendert = db.jetzt();
     db.setze('Rueckfragen', n);
     // Der alte Text steht womöglich schon in einer E-Mail, deshalb erfahren die Empfänger die Änderung
@@ -678,6 +762,7 @@ var AKTIONEN = {
   },
   rueckfrageLoeschen: function (req, db, ich) {
     var n = eigeneFrage_(req, db, ich), a = finde_(db, 'Aufgaben', n.aufgabe);
+    postWeg_(db, a.id, ich.id, a.art === 'fahrt' ? '' : n.text);
     db.loesche('Rueckfragen', n.id);
     db.setze('Aufgaben', a); // neuer Stempel: Die Geräte übernehmen damit alle Rückfragen dieser Aufgabe neu, ohne die gelöschte
   },
@@ -755,6 +840,17 @@ var AKTIONEN = {
     if (req.fahrtLoeschen !== undefined) {
       pruefe([0, 30, 90].indexOf(Number(req.fahrtLoeschen)) >= 0, 'Unbekannte Einstellung.');
       e.fahrtLoeschen = Number(req.fahrtLoeschen);
+    }
+    ['ruheSa', 'ruheSo', 'ruheFeier'].forEach(function (k) { if (req[k] !== undefined) e[k] = req[k] !== false; });
+    if (req.ruhe !== undefined) {
+      pruefe(req.ruhe === 'dringend' || req.ruhe === 'nichts', 'Unbekannte Einstellung.');
+      e.ruhe = req.ruhe;
+    }
+    if (req.freieTage !== undefined) {
+      var tage = liste_(req.freieTage, 99, 90);
+      pruefe(tage.length <= 40, 'Mehr als 40 freie Tage passen nicht. Zusammenhängende Tage lassen sich als Zeitraum eintragen.');
+      tage.forEach(function (z) { pruefe(freierTag_(z), '„' + z + '“ ist kein gültiger freier Tag. Zum Beispiel: 24.12. oder 27.12.2027 - 31.12.2027'); });
+      e.freieTage = tage;
     }
     if (req.erinnern !== undefined) e.erinnern = req.erinnern !== false;
     if (req.sperreNach !== undefined) {
@@ -978,10 +1074,15 @@ function taeglich_(db) {
   function d(s) { return s.split('-').reverse().join('.'); }
   function versuche(f) { try { return f(); } catch (g) { if (typeof console !== 'undefined') console.error(g && g.stack || g); return ''; } }
   versuche(function () { fahrtenAufraeumen_(db, es, heute); });
-  versuche(function () { morgens_(db, es, heute, d, post); });
-  versuche(function () { mahnen_(db, es, heute, d, post); });
+  var frei = !!frei_(es, heute); // an freien Tagen kommt morgens nichts, der nächste Arbeitstag holt es nach
+  if (!frei) {
+    versuche(function () { morgens_(db, es, heute, d, post); });
+    versuche(function () { aufgeschoben_(db, d, post); });
+    versuche(function () { mahnen_(db, es, heute, d, post); });
+  }
   // Beginnt oder endet eine Abwesenheit, ändert sich, wer zuständig ist: Die Geräte sollen den Stand neu holen
   if (db.alle('Benutzer').some(function (b) { return b.abwBis && b.abwBis >= terminNr(heute, 'tage', 1, -1); })) db.revPlus();
+  if (frei) return '';
   text = versuche(function () { return liegt_(db, es, heute, d, post); });
   sendePost_(db, post);
   return text;
@@ -992,14 +1093,14 @@ function lege_(post, b, art, betreff, text, ids) {
   if (b.email && will_(b, art, 'ohneMail')) { p.mail.push({ betreff: betreff, text: text, ids: ids }); ids.forEach(function (x) { p.ids[x] = 1; }); }
   if (art !== 'tages' && will_(b, art, 'ohnePush')) p.push = true;
 }
-function sendePost_(db, post) {
+function sendePost_(db, post, spaeter) {
   var push = [];
   db.alle('Benutzer').forEach(function (b) {
     var p = post[b.id];
     if (!p || !b.aktiv) return;
     var betreff = p.mail.map(function (x) { return x.betreff; }).filter(Boolean).join(', ') || 'Tagesübersicht';
     var eine = p.mail.length === 1 && p.mail[0].ids.length === 1 ? p.mail[0].ids[0] : '';
-    if (p.mail.length) sende_(db, b.email, appName_(db) + ': ' + betreff, 'Guten Morgen!\n\n' + p.mail.map(function (x) { return x.text; }).join('\n\n\n'), eine);
+    if (p.mail.length) sende_(db, b.email, appName_(db) + ': ' + betreff, (spaeter ? '' : 'Guten Morgen!\n\n') + p.mail.map(function (x) { return x.text; }).join('\n\n\n'), eine);
     if (p.push) push.push(b.id);
   });
   if (push.length) db.push(push);
@@ -1035,15 +1136,14 @@ function liegt_(db, es, heute, d, post) {
   return fasse({});
 }
 /* Morgenübersicht für alle, die Aufgaben erledigen: was heute fällig, überfällig oder dringend ist, dazu die Termine der nächsten Tage.
-   Jeder bekommt nur, wofür er zuständig ist. Am Wochenende kommt sie nur, wenn an dem Tag ein Termin mit Uhrzeit ansteht. */
+   Jeder bekommt nur, wofür er zuständig ist. Sie kommt nur an Arbeitstagen. */
 function morgens_(db, es, heute, d, post) {
-  var wochentag = new Date(heute + 'T12:00:00Z').getUTCDay();
   if (es.morgens === false) return;
   var alleOffen = db.alle('Aufgaben').filter(function (a) { return a.status === 'offen'; });
   function rang(a) { return (a.faellig || '9') + ' ' + (a.uhrzeit || '99'); }
   function name(a) { return a.art === 'fahrt' ? 'Fahrdienst' : a.titel + (a.ort ? ' (' + a.ort + ')' : ''); }
-  // Vorschau: morgen, freitags und am Wochenende bis einschließlich Montag
-  var bis = terminNr(heute, 'tage', 1, wochentag === 5 ? 3 : wochentag === 6 ? 2 : 1);
+  // Vorschau bis einschließlich zum nächsten Arbeitstag, damit auch Termine an freien Tagen vorher angekündigt sind
+  var bis = arbeitstagAb_(es, terminNr(heute, 'tage', 1, 1));
   db.alle('Benutzer').forEach(function (b) {
     if (!b.aktiv || !fuehrtAus_(b) || abwesend_(b, heute)) return;
     mitVertretung_(db, b);
@@ -1052,7 +1152,6 @@ function morgens_(db, es, heute, d, post) {
       return (y.dringend ? 1 : 0) - (x.dringend ? 1 : 0) || (rang(x) < rang(y) ? -1 : 1);
     });
     var bald = offen.filter(function (a) { return a.uhrzeit && a.faellig > heute && a.faellig <= bis; }).sort(function (x, y) { return rang(x) < rang(y) ? -1 : 1; });
-    if ((wochentag === 0 || wochentag === 6) && !dran.some(function (a) { return a.uhrzeit && a.faellig === heute; })) return;
     // Erinnerung vor Fristablauf: einmalige Aufgaben ohne Uhrzeit, die im selben Zeitraum fällig werden
     var frist = es.erinnern === false ? [] : offen.filter(function (a) { return !a.uhrzeit && !a.wiederholung && !a.dringend && a.faellig > heute && a.faellig <= bis; })
       .sort(function (x, y) { return rang(x) < rang(y) ? -1 : 1; });
@@ -1080,12 +1179,21 @@ function terminSpaet(a, heute, uhr) {
   function min(s) { return Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)); }
   return a.faellig < heute || (a.faellig === heute && min(uhr) >= min(a.uhrzeit) + KULANZ);
 }
+/* Falls die Morgenpost ausgefallen ist: Aufgeschobenes geht spätestens ab 8:15 Uhr allein hinaus */
+function nachholen_(db, es, heute, uhr) {
+  if (uhr < '08:15' || ruht_(es, heute, uhr) || !db.alle('Einstellungen').some(function (x) { return x.id.indexOf('post-') === 0; })) return;
+  var post = {};
+  aufgeschoben_(db, function (s) { return s.split('-').reverse().join('.'); }, post);
+  sendePost_(db, post, true);
+}
 /* Einmal je Termin eine Push-Nachricht an die Zuständigen und an die Person, die ihn eingetragen hat. Älteres als gestern bleibt außen vor. */
 function termineSpaet_(db) {
   db = mitRev_(db);
-  var heute = db.heute(), uhr = db.uhr(), grenze = terminNr(heute, 'tage', 1, -1);
-  function dran(a) { return a.faellig >= grenze && terminSpaet(a, heute, uhr) && a.spaetGemeldet !== a.faellig + ' ' + a.uhrzeit; }
-  if (einstellungen_(db).erinnern === false || !db.alle('Aufgaben').some(dran)) return 0;
+  var heute = db.heute(), uhr = db.uhr(), grenze = terminNr(heute, 'tage', 1, -1), es = einstellungen_(db), ruht = ruht_(es, heute, uhr);
+  // In der Ruhezeit nur Dringendes, wenn das so eingestellt ist. Was liegen bleibt, steht in der nächsten Morgenübersicht.
+  function dran(a) { return (ruht ? es.ruhe !== 'nichts' && a.dringend && a.faellig >= grenze : a.faellig === heute) && terminSpaet(a, heute, uhr) && a.spaetGemeldet !== a.faellig + ' ' + a.uhrzeit; }
+  nachholen_(db, es, heute, uhr);
+  if (es.erinnern === false || !db.alle('Aufgaben').some(dran)) return 0;
   return db.sperre(function () {
     var ids = [], n = 0;
     db.alle('Aufgaben').filter(dran).forEach(function (a) {
@@ -1103,7 +1211,8 @@ function mahnen_(db, es, heute, d, post) {
   db = mitRev_(db);
   if (es.erinnern === false) return 0;
   return db.sperre(function () {
-    var grenze = terminNr(heute, 'tage', 1, -7), namen = {}, je = {}, n = 0;
+    var grenze = heute, namen = {}, je = {}, n = 0, i;
+    for (i = 0; i < 60 && (i < 7 || frei_(es, grenze)); i++) grenze = terminNr(grenze, 'tage', 1, -1); // nach langen Betriebsferien weiter zurück
     db.alle('Benutzer').forEach(function (b) { namen[b.id] = b.name; });
     db.alle('Aufgaben').forEach(function (a) {
       if (a.status !== 'offen' || !a.faellig || a.faellig >= heute || a.faellig < grenze || a.gemahnt === a.faellig) return;
